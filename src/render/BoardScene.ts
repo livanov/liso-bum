@@ -2,17 +2,20 @@ import * as Phaser from 'phaser';
 import { COLS, ROWS, TICK, cellKey } from '../core/world.ts';
 import type { GameEvent, PlayerInput, World } from '../core/world.ts';
 import { CELL, createTextures } from './textures.ts';
+import type { View } from './view.ts';
 
 export interface BoardHost {
   readonly world: World;
   readonly floorTint: number;
   readonly running: boolean;
+  readonly view: View;
   readInputs(): PlayerInput[];
   onEvents(events: GameEvent[]): void;
 }
 
 const centre = (cell: number) => (cell + 0.5) * CELL;
 const DEPTH = { floor: 0, item: 1, bomb: 2, flame: 3, actor: 10 };
+const HERO_LIFT = CELL * 0.08;
 const MAX_FRAME = 0.1;
 
 export class BoardScene extends Phaser.Scene {
@@ -28,6 +31,8 @@ export class BoardScene extends Phaser.Scene {
 
   create() {
     createTextures(this);
+    this.fitView();
+    this.host.view.onChange(() => this.fitView());
   }
 
   override update(time: number) {
@@ -36,6 +41,12 @@ export class BoardScene extends Phaser.Scene {
     this.lastFrameAt = time;
     if (this.host.running) this.advance(Math.min(elapsed, MAX_FRAME));
     this.draw(time / 1000);
+  }
+
+  private fitView() {
+    const { cols, rows, trim } = this.host.view;
+    this.scale.setGameSize(cols * CELL, rows * CELL);
+    this.cameras.main.setSize(cols * CELL, rows * CELL).setScroll(trim * CELL, trim * CELL);
   }
 
   private advance(seconds: number) {
@@ -49,14 +60,15 @@ export class BoardScene extends Phaser.Scene {
   }
 
   private draw(time: number) {
-    const { world, floorTint } = this.host;
+    const { world, floorTint, view } = this.host;
     const stale = new Set(this.sprites.keys());
     const show = (id: string, texture: string, x: number, y: number, depth: number) => {
       stale.delete(id);
       let sprite = this.sprites.get(id);
       if (!sprite) this.sprites.set(id, sprite = this.add.image(0, 0, texture));
       if (sprite.texture.key !== texture) sprite.setTexture(texture);
-      return sprite.setPosition(centre(x), centre(y)).setDepth(depth);
+      const at = view.toScreen({ x, y });
+      return sprite.setPosition(centre(at.x), centre(at.y)).setDepth(depth === DEPTH.actor ? depth + at.y : depth);
     };
 
     for (let y = 0; y < ROWS; y++) {
@@ -81,17 +93,18 @@ export class BoardScene extends Phaser.Scene {
     }
     for (const e of world.enemies) {
       const wobble = Math.sin(time * 7 + e.id) * 0.06;
-      const sprite = show(`enemy${e.id}`, e.kind, e.x, e.y, DEPTH.actor + e.y).setScale(1 + wobble, 1 - wobble);
+      const sprite = show(`enemy${e.id}`, e.kind, e.x, e.y, DEPTH.actor).setScale(1 + wobble, 1 - wobble);
       if (e.kind === 'ghost') sprite.setAlpha(0.85);
     }
     for (const p of world.players) {
       if (p.lives === 0 && p.dying <= 0) continue;
-      const hero = show(`hero${p.id}`, 'hero', p.x, p.y - 0.08, DEPTH.actor + p.y);
+      const hero = show(`hero${p.id}`, 'hero', p.x, p.y, DEPTH.actor);
+      hero.y -= HERO_LIFT;
       const dying = p.dying > 0;
       hero.setAngle(dying ? p.dying * 720 : p.moving ? Math.sin(time * 16) * 6 : 0);
       hero.setScale(dying ? Math.max(0, p.dying) : 1);
       hero.setAlpha(!dying && p.shield > 0 && Math.sin(time * 25) > 0 ? 0.4 : 1);
-      hero.setFlipX(p.facing === 'left');
+      hero.setFlipX(view.mapDir(p.facing) === 'left');
     }
     for (const id of stale) {
       this.sprites.get(id)!.destroy();

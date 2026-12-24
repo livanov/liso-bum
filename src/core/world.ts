@@ -135,7 +135,10 @@ export class World {
   private updatePlayer(p: Player, input: PlayerInput) {
     if (p.dying > 0) {
       p.dying -= TICK;
-      if (p.dying <= 0 && p.lives > 0) Object.assign(p, { ...p.spawn, shield: SHIELD_TIME, dying: 0 });
+      if (p.dying <= 0 && p.lives > 0) {
+        Object.assign(p, { ...p.spawn, shield: SHIELD_TIME, dying: 0 });
+        this.bombs.find((b) => b.x === p.x && b.y === p.y)?.passableFor.add(p.id);
+      }
       return;
     }
     p.shield = Math.max(0, p.shield - TICK);
@@ -156,9 +159,9 @@ export class World {
     const across = along === 'x' ? 'y' : 'x';
     const sign = VECTORS[dir][along];
     const current = sign > 0 ? Math.floor(p[along] + EPS) : Math.ceil(p[along] - EPS);
-    const isOpen = (lane: number) => {
-      const next = current + sign;
-      return along === 'x' ? !this.blocksPlayer(p, next, lane) : !this.blocksPlayer(p, lane, next);
+    const next = current + sign;
+    const isOpen = (lane: number, cell = next) => {
+      return along === 'x' ? !this.blocksPlayer(p, cell, lane) : !this.blocksPlayer(p, lane, cell);
     };
 
     let lane = Math.round(p[across]);
@@ -167,17 +170,15 @@ export class World {
       const offset = p[across] - lane;
       const neighbour = lane + Math.sign(offset);
       if (Math.abs(offset) > 0.12 && isOpen(neighbour)) lane = neighbour;
-      else {
-        const gap = Math.abs(current - p[along]);
-        p[along] += sign * Math.min(distance, gap);
-        return;
-      }
+      else return;
     }
     const drift = lane - p[across];
     const correction = Math.min(Math.abs(drift), distance);
     p[across] += Math.sign(drift) * correction;
     if (Math.abs(lane - p[across]) < EPS) p[across] = lane;
-    p[along] += sign * (distance - correction);
+    const destination = p[along] + sign * (distance - correction);
+    const overshoots = (destination - next) * sign > 0;
+    p[along] = overshoots && !isOpen(lane, next + sign) ? next : destination;
   }
 
   private blocksPlayer(p: Player, x: number, y: number) {

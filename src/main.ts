@@ -1,11 +1,12 @@
 import * as Phaser from 'phaser';
 import './style.css';
 import { LEVELS } from './core/levels.ts';
-import { COLS, ROWS, STARTING_LOADOUT, World } from './core/world.ts';
+import { STARTING_LOADOUT, World } from './core/world.ts';
 import type { GameEvent, Loadout } from './core/world.ts';
 import { BoardScene } from './render/BoardScene.ts';
 import type { BoardHost } from './render/BoardScene.ts';
 import { CELL } from './render/textures.ts';
+import { View } from './render/view.ts';
 import { Controls } from './ui/input.ts';
 import { Sound } from './ui/sound.ts';
 
@@ -13,6 +14,7 @@ const el = (id: string) => document.getElementById(id)!;
 
 class Game implements BoardHost {
   running = false;
+  readonly view = new View();
   world!: World;
   private levelIndex = 0;
   private loadout: Loadout = STARTING_LOADOUT;
@@ -40,7 +42,10 @@ class Game implements BoardHost {
 
   get floorTint() { return LEVELS[this.levelIndex].floorTint; }
 
-  readInputs() { return [this.controls.read()]; }
+  readInputs() {
+    const { dir, bomb } = this.controls.read();
+    return [{ dir: dir && this.view.mapDir(dir), bomb }];
+  }
 
   onEvents(events: GameEvent[]) {
     events.forEach((e) => this.sound.play(e));
@@ -117,8 +122,8 @@ if (import.meta.env.DEV) Object.assign(window, { game });
 new Phaser.Game({
   type: Phaser.AUTO,
   parent: 'board',
-  width: COLS * CELL,
-  height: ROWS * CELL,
+  width: game.view.cols * CELL,
+  height: game.view.rows * CELL,
   backgroundColor: '#20243a',
   banner: false,
   audio: { noAudio: true },
