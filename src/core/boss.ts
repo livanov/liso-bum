@@ -3,7 +3,7 @@ import type { Cell, Dir, Random, Tile, Walker } from './grid.ts';
 import type { BossKind, EnemyKind } from './levels.ts';
 
 export type BossMood = 'roam' | 'warn' | 'dash' | 'rest';
-export type BossAttack = 'splash' | 'dash' | 'marks' | 'blink';
+export type BossAttack = 'splash' | 'dash' | 'marks' | 'blink' | 'breath' | 'beam';
 
 export interface Boss extends Walker {
   kind: BossKind; hp: number; maxHp: number; grace: number;
@@ -32,13 +32,18 @@ const TRAITS: Record<BossKind, {
   blob: { hp: 3, speed: 1.1, cooldown: 3.2, warn: 1.4, rest: 1.6, attacks: ['splash'], minion: 'slime' },
   bat: { hp: 5, speed: 1.8, cooldown: 1.8, warn: 1.1, rest: 2, attacks: ['dash'], minion: 'hunter' },
   spook: { hp: 7, speed: 1.6, cooldown: 1.5, warn: 1.2, rest: 1, attacks: ['marks', 'blink'], minion: 'ghost' },
+  crab: { hp: 6, speed: 1.5, cooldown: 1.8, warn: 1.25, rest: 1.6, attacks: ['splash', 'dash'], minion: 'hedgehog' },
+  dragon: { hp: 8, speed: 1.5, cooldown: 1.5, warn: 1.2, rest: 1.3, attacks: ['breath', 'marks'], minion: 'mole' },
+  alien: { hp: 9, speed: 1.8, cooldown: 1.3, warn: 1.2, rest: 1.1, attacks: ['beam', 'blink'], minion: 'thief' },
 };
 const FIRST_COOLDOWN = 4;
 const DASH_SPEED = 7;
 const SPLASH_REACH = 3;
 const HAZARD_TIME = 0.5;
 const RANDOM_MARKS = 8;
-const MINION_AT_HP: Record<BossKind, number[]> = { blob: [2, 1], bat: [3, 1], spook: [5, 3, 1] };
+const MINION_AT_HP: Record<BossKind, number[]> = {
+  blob: [2, 1], bat: [3, 1], spook: [5, 3, 1], crab: [5, 3, 1], dragon: [6, 4, 2], alien: [7, 5, 3, 1],
+};
 export const BOSS_GRACE = 1.6;
 
 export function createBoss(kind: BossKind, cell: Cell): Boss {
@@ -130,6 +135,17 @@ function startWarning(b: Boss, arena: Arena, open: Dir[]) {
       b.dir = hitting ? hitting.d : prey ? closest(b, prey, open) : pick(open, arena.random);
       aimed.push(...lanes.find(({ d }) => d === b.dir)!.cells);
     }
+  } else if (b.attack === 'breath') {
+    const prey = nearest(b, arena.targets);
+    const lanes = DIRS.map((d) => ({ d, cells: lane(b, d, Infinity, isFloor) })).filter(({ cells }) => cells.length > 0);
+    const away = ({ d }: { d: Dir }) => (prey ? manhattan(neighbour(b, d), prey) : 0);
+    aimed.push(...lanes.sort((one, other) => away(one) - away(other)).slice(0, 2).flatMap(({ cells }) => cells));
+  } else if (b.attack === 'beam') {
+    for (const { x, y } of arena.targets.map(cellOf)) {
+      for (let i = 0; i < COLS; i++) aimed.push({ x: i, y });
+      for (let i = 0; i < ROWS; i++) aimed.push({ x, y: i });
+    }
+    aimed.splice(0, aimed.length, ...aimed.filter(isFloor));
   } else {
     const floor: Cell[] = [];
     for (let key = 0; key < COLS * ROWS; key++) if (isFloor(cellAt(key))) floor.push(cellAt(key));

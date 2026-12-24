@@ -1,12 +1,14 @@
 import * as Phaser from 'phaser';
 import './style.css';
-import { LEVELS } from './core/levels.ts';
+import { ARENA, LEVELS } from './core/levels.ts';
+import type { Level } from './core/levels.ts';
+import { towerLevel } from './core/tower.ts';
 import { STARTING_LOADOUT, applyUpgrade, offerUpgrades } from './core/upgrades.ts';
 import type { Loadout, UpgradeKind } from './core/upgrades.ts';
 import { World, shareLives } from './core/world.ts';
 import type { GameEvent } from './core/world.ts';
 import { Coop } from './net/coop.ts';
-import type { Round } from './net/coop.ts';
+import type { Mode, Round } from './net/coop.ts';
 import type { Link } from './net/link.ts';
 import { BoardScene } from './render/BoardScene.ts';
 import type { BoardHost } from './render/BoardScene.ts';
@@ -15,6 +17,7 @@ import { View } from './render/view.ts';
 import { Choices } from './ui/choices.ts';
 import { Controls } from './ui/input.ts';
 import { Lobby, backToTitle, invitedTo } from './ui/lobby.ts';
+import { reach, recordOf } from './ui/records.ts';
 import { Sound } from './ui/sound.ts';
 
 const el = (id: string) => document.getElementById(id)!;
@@ -22,6 +25,16 @@ const el = (id: string) => document.getElementById(id)!;
 const HERO_NAMES = ['оранжевото', 'синьото'];
 const HERO_ICONS = ['🟠', '🔵'];
 const WAITING_AFTER_MS = 700;
+const ARENA_WINS = 3;
+const ARENA_LOADOUT: Loadout = { ...STARTING_LOADOUT, lives: 1 };
+
+function levelOf({ mode, level, seed }: Round): Level {
+  switch (mode) {
+    case 'story': return LEVELS[level];
+    case 'tower': return towerLevel(level + 1, seed);
+    case 'arena': return ARENA;
+  }
+}
 
 class Game implements BoardHost {
   running = false;
@@ -32,16 +45,23 @@ class Game implements BoardHost {
   private paused = false;
   private againAsked = false;
   private waitingSince: number | null = null;
+  private newRecord = false;
   private onContinue = () => {};
+  private onQuit = () => {};
   private readonly controls = new Controls(el('stick-zone'), el('bomb'), el('detonate'));
   private readonly choices = new Choices(el('dialog-choices'));
   private readonly sound = new Sound();
   private readonly lobby = new Lobby((link, player) => this.playTogether(link, player));
 
   constructor() {
-    this.prepare(this.newRound(0, [STARTING_LOADOUT]));
+    this.prepare(this.newRound('story', 0, [STARTING_LOADOUT]));
     this.showTitle();
     el('dialog-button').addEventListener('click', () => this.proceed());
+    el('dialog-quit').addEventListener('click', () => this.onQuit());
+    el('dialog-tower').addEventListener('click', () => {
+      this.sound.unlock();
+      this.begin(this.firstRound('tower'));
+    });
     el('dialog-friend').addEventListener('click', () => this.openLobby());
     window.addEventListener('keydown', (e) => {
       if (e.code === 'Enter' && !e.repeat && !e.defaultPrevented && !this.running && !el('dialog-button').hidden) { e.preventDefault(); this.proceed(); }
@@ -60,7 +80,7 @@ class Game implements BoardHost {
     document.addEventListener('visibilitychange', () => { if (document.hidden && this.running) this.pause(); });
   }
 
-  get floorTint() { return LEVELS[this.round.level].floorTint; }
+  get floorTint() { return this.world.level.floorTint; }
   private get me() { return this.coop?.me ?? 0; }
 
   readInputs() {
@@ -69,6 +89,7 @@ class Game implements BoardHost {
       return { ...input, dir: input.dir && this.view.mapDir(input.dir) };
     };
     const inputs = this.coop ? this.coop.nextInputs(this.world, read) : [read()];
+    if (this.world.goal === 'survive') this.showObjective();
     if (inputs) this.waitingSince = null;
     else this.waitingSince ??= performance.now();
     el('waiting').hidden = this.waitingSince === null || performance.now() - this.waitingSince < WAITING_AFTER_MS;
@@ -80,7 +101,9 @@ class Game implements BoardHost {
     this.updateHud();
     if (events.includes('won')) this.completeLevel();
     if (events.includes('lost')) {
-      this.showDialog('Край на играта', `Животите свършиха на ниво ${this.round.level + 1}.`, 'Отначало', () => this.playAgain());
+      const record = this.newRecord ? ' Това е нов рекорд! 🏆' : '';
+      this.showDialog('Край на играта', `Животите свършиха на ${this.placeName()}.${record}`, 'Отначало', () => this.playAgain());
+      this.offerQuit();
       if (this.againAsked) this.playAgain();
     }
   }
@@ -94,8 +117,12 @@ class Game implements BoardHost {
       });
       return;
     }
-    this.showDialog('Лисо Бум', 'Помогни на Лисо да излезе от лабиринта!', 'Играй', () => this.introduceLevel());
-    el('dialog-friend').hidden = false;
+    const records = [
+      recordOf('story') > 1 && `ниво ${recordOf('story')}`, recordOf('tower') > 0 && `етаж ${recordOf('tower')} в кулата`,
+    ].filter(Boolean);
+    const text = records.length ? `Рекорд: ${records.join(' и ')}. Можеш ли повече?` : 'Помогни на Лисо да излезе от лабиринта!';
+    this.showDialog('Лисо Бум', text, 'Играй', () => this.introduceLevel());
+    el('dialog-title-menu').hidden = false;
   }
 
   private openLobby() {
@@ -104,13 +131,21 @@ class Game implements BoardHost {
     this.lobby.open();
   }
 
+  private openModes() {
+    this.showDialog('Какво ще играем?', '', '', () => {});
+    this.lobby.chooseMode((mode) => this.start(this.firstRound(mode)));
+  }
+
   private playTogether(link: Link, player: 0 | 1) {
     const leave = (title: string, text: string) => {
       el('waiting').hidden = true;
       this.showDialog(title, text, 'Към началото', backToTitle);
     };
     const coop = new Coop(link, player, __BUILD__, {
-      onReady: () => { if (coop.isHost) coop.start(this.newRound(0, [STARTING_LOADOUT, STARTING_LOADOUT])); },
+      onReady: () => {
+        if (coop.isHost) this.openModes();
+        else this.lobby.waitForMode();
+      },
       onRound: (round) => this.begin(round),
       onPicks: (picks) => { if (coop.isHost) this.nextLevel(picks); },
       onAgain: () => {
@@ -123,7 +158,7 @@ class Game implements BoardHost {
         el('dialog').hidden = true;
         this.resume();
       },
-      onDrift: () => { if (coop.isHost) coop.start(this.newRound(this.round.level, this.round.loadouts)); },
+      onDrift: () => { if (coop.isHost) coop.start({ ...this.round }); },
       onOtherBuild: () => leave('Различни версии', 'Презаредете играта и на двете устройства и опитайте пак.'),
       onClosed: () => leave('Връзката прекъсна', 'Другият играч вече не е тук.'),
     });
@@ -131,8 +166,13 @@ class Game implements BoardHost {
     document.body.classList.add('coop');
   }
 
-  private newRound(level: number, loadouts: Loadout[]): Round {
-    return { level, seed: Math.floor(Math.random() * 2 ** 32), loadouts };
+  private newRound(mode: Mode, level: number, loadouts: Loadout[], score = [0, 0]): Round {
+    return { mode, level, seed: Math.floor(Math.random() * 2 ** 32), loadouts, score };
+  }
+
+  private firstRound(mode: Mode): Round {
+    const loadout = mode === 'arena' ? ARENA_LOADOUT : STARTING_LOADOUT;
+    return this.newRound(mode, 0, this.coop ? [loadout, loadout] : [loadout]);
   }
 
   private start(round: Round) {
@@ -142,6 +182,8 @@ class Game implements BoardHost {
 
   private begin(round: Round) {
     this.prepare(round);
+    if (round.level === 0) this.newRecord = false;
+    if (round.mode !== 'arena' && reach(round.mode, round.level + 1)) this.newRecord = true;
     this.introduceLevel();
   }
 
@@ -149,22 +191,41 @@ class Game implements BoardHost {
     this.round = round;
     this.againAsked = false;
     this.waitingSince = null;
-    this.world = new World(LEVELS[round.level], round.seed, round.loadouts);
+    this.world = new World(levelOf(round), round.seed, round.loadouts);
     this.updateHud();
   }
 
+  private placeName() { return this.round.mode === 'tower' ? `етаж ${this.round.level + 1}` : `ниво ${this.round.level + 1}`; }
+
   private introduceLevel() {
-    const { name, hint } = LEVELS[this.round.level];
-    const together = this.coop && this.round.level === 0
-      ? `Ти си ${HERO_NAMES[this.me]} Лисо. Ако приятелят ти падне, застани до него 2 секунди и ще му дадеш един от твоите животи. ` : '';
-    this.showDialog(`Ниво ${this.round.level + 1}: ${name}`, together + hint, 'Напред', () => this.resume());
+    const { mode, level } = this.round;
+    const { name, hint } = this.world.level;
+    const whoAmI = this.coop && level === 0 ? `Ти си ${HERO_NAMES[this.me]} Лисо. ` : '';
+    const howToHelp = whoAmI && mode !== 'arena'
+      ? 'Ако приятелят ти падне, застани до него 2 секунди и ще му дадеш един от твоите животи. ' : '';
+    this.showDialog(mode === 'story' ? `Ниво ${level + 1}: ${name}` : name, whoAmI + howToHelp + hint, 'Напред', () => this.resume());
   }
 
   private completeLevel() {
-    const finished = this.round.level + 1;
-    if (finished < LEVELS.length) return this.chooseUpgrade(finished);
-    this.showDialog('Победа! 🎉', 'Лисо избяга от лабиринта!', 'Отначало', () => this.playAgain());
+    const { mode, level } = this.round;
+    if (mode === 'arena') this.finishFight();
+    else if (mode === 'story' && level + 1 === LEVELS.length) {
+      this.showDialog('Победа! 🎉', 'Лисо избяга от лабиринта! Но някъде горе свети една кула…', 'Към кулата', () => this.playAgain());
+    } else return this.chooseUpgrade(level + 1);
     if (this.againAsked) this.playAgain();
+  }
+
+  private scoreNow() { return this.round.score.map((wins, player) => wins + (this.world.winner === player ? 1 : 0)); }
+
+  private finishFight() {
+    const { winner } = this.world;
+    const score = this.scoreNow();
+    const result = `${HERO_ICONS[0]} ${score[0]} : ${score[1]} ${HERO_ICONS[1]}`;
+    if (winner === null) this.showDialog('Равен!', result, 'Следващ рунд', () => this.playAgain());
+    else if (score[winner] === ARENA_WINS) {
+      this.showDialog(winner === this.me ? 'Ти си шампион! 🏆' : 'Приятелят ти е шампион! 🏆', result, 'Нова битка', () => this.playAgain());
+    } else this.showDialog(winner === this.me ? 'Печелиш рунда!' : 'Губиш рунда!', result, 'Следващ рунд', () => this.playAgain());
+    this.offerQuit();
   }
 
   private carried(player: number): Loadout {
@@ -177,14 +238,15 @@ class Game implements BoardHost {
   }
 
   private chooseUpgrade(finished: number) {
+    const title = this.round.mode === 'tower' ? `Етаж ${finished} е минат!` : `Ниво ${finished} е минато!`;
     const choose = (kind: UpgradeKind | null) => {
       if (!this.coop) return this.nextLevel([kind]);
-      this.showWaiting(`Ниво ${finished} е минато!`);
+      this.showWaiting(title);
       this.coop.pick(kind);
     };
     const offers = this.offers(this.me);
     if (offers.length === 0) return choose(null);
-    this.showDialog(`Ниво ${finished} е минато!`, 'Избери си награда:', '', () => {});
+    this.showDialog(title, 'Избери си награда:', '', () => {});
     this.choices.show(offers, choose);
   }
 
@@ -194,16 +256,31 @@ class Game implements BoardHost {
       if (kind && this.offers(player).includes(kind)) applyUpgrade(loadout, kind);
       return loadout;
     });
-    this.start(this.newRound(this.round.level + 1, loadouts));
+    this.start(this.newRound(this.round.mode, this.round.level + 1, loadouts));
   }
 
   private playAgain() {
     if (this.coop && !this.coop.isHost) {
       this.showWaiting('Още малко');
       this.coop.askAgain();
-    } else {
-      this.start(this.newRound(0, this.round.loadouts.map(() => STARTING_LOADOUT)));
+    } else this.start(this.roundAfterThis());
+  }
+
+  private roundAfterThis(): Round {
+    const { mode, level, loadouts } = this.round;
+    if (mode === 'arena') {
+      const score = this.scoreNow();
+      return this.newRound(mode, level + 1, loadouts, score.includes(ARENA_WINS) ? [0, 0] : score);
     }
+    if (this.world.status === 'won') return this.newRound('tower', 0, loadouts.map((_, player) => this.carried(player)));
+    return this.firstRound(mode);
+  }
+
+  private offerQuit() {
+    const canChoose = this.coop?.isHost;
+    el('dialog-quit').textContent = canChoose ? 'Друга игра' : 'Към началото';
+    el('dialog-quit').hidden = false;
+    this.onQuit = canChoose ? () => this.openModes() : backToTitle;
   }
 
   private pause() {
@@ -217,6 +294,7 @@ class Game implements BoardHost {
       this.resume();
     });
     this.paused = true;
+    this.offerQuit();
   }
 
   private showWaiting(title: string) { this.showDialog(title, 'Чакаме другия играч…', '', () => {}); }
@@ -241,7 +319,8 @@ class Game implements BoardHost {
     el('dialog-text').textContent = text;
     el('dialog-button').textContent = button;
     el('dialog-button').hidden = button === '';
-    el('dialog-friend').hidden = true;
+    el('dialog-title-menu').hidden = true;
+    el('dialog-quit').hidden = true;
     el('lobby').hidden = true;
     el('waiting').hidden = true;
     this.choices.hide();
@@ -251,15 +330,28 @@ class Game implements BoardHost {
   private updateHud() {
     const p = this.world.players[this.me];
     const partner = this.world.players[1 - this.me];
-    el('level').textContent = `Ниво ${this.round.level + 1}`;
-    el('lives').textContent = `❤️ ${p.lives}`;
-    el('partner').textContent = partner ? `${HERO_ICONS[1 - this.me]} ${partner.lives || '🆘'}` : '';
+    const { mode, level, score } = this.round;
+    const fight = mode === 'arena';
+    el('level').textContent = fight ? 'Арена' : `${mode === 'tower' ? 'Етаж' : 'Ниво'} ${level + 1}`;
+    el('lives').textContent = fight ? `${HERO_ICONS[0]} ${score[0]} : ${score[1]} ${HERO_ICONS[1]}` : `❤️ ${p.lives}`;
+    el('partner').textContent = partner && !fight ? `${HERO_ICONS[1 - this.me]} ${partner.lives || '🆘'}` : '';
     el('bombs').textContent = `💣 ${p.bombs}`;
     el('range').textContent = `🔥 ${p.range}`;
-    const { boss, enemies } = this.world;
-    el('enemies').textContent = boss ? `👑 ${boss.hp}` : `👾 ${enemies.length}`;
+    this.showObjective();
     el('skills').textContent = [p.kick && '👢', p.remote && '📡', p.shield && '🛡️'].filter(Boolean).join('');
     el('detonate').hidden = !p.remote;
+  }
+
+  /** The HUD shows what is still left to do before the level ends. */
+  private showObjective() {
+    const { boss, enemies, goal, keysLeft, timeLeft, cub, level } = this.world;
+    const left = boss ? `👑 ${boss.hp}`
+      : goal === 'keys' ? `🔑 ${keysLeft}`
+      : goal === 'survive' ? `⏱️ ${Math.ceil(timeLeft)}`
+      : goal === 'rescue' ? (cub?.leader === null ? '🐾 ?' : '🐾 ✔️')
+      : `👾 ${enemies.length}`;
+    const text = level.arena ? '' : left;
+    if (el('enemies').textContent !== text) el('enemies').textContent = text;
   }
 }
 

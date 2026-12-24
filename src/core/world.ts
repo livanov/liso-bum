@@ -1,12 +1,14 @@
 import { BOSS_CELL, buildLayout } from './layout.ts';
 import { createBoss, hurtBoss, updateBoss } from './boss.ts';
-import type { Arena, Avoidance, Boss } from './boss.ts';
+import type { Avoidance, Boss } from './boss.ts';
+import { HEDGEHOG_GRACE, createEnemy, updateEnemy } from './enemies.ts';
+import type { Enemy, Field } from './enemies.ts';
 import {
   COLS, DIRS, EPS, OPPOSITE, ROWS, TICK, VECTORS, cellAt, cellKey, cellOf, manhattan, neighbour, overlaps, pick, seededRandom,
-  walk, within,
+  within,
 } from './grid.ts';
 import type { Cell, Dir, Random, Tile, Walker } from './grid.ts';
-import type { EnemyKind, ItemKind, Level } from './levels.ts';
+import type { EnemyKind, Goal, ItemKind, Level } from './levels.ts';
 import { applyUpgrade } from './upgrades.ts';
 import type { Loadout } from './upgrades.ts';
 
@@ -18,7 +20,6 @@ const RESPAWN_GRACE = 2.5;
 const SHIELD_BREAK_GRACE = 1.5;
 export const REVIVE_TIME = 2;
 const REVIVE_REACH = 1.2;
-const HUNTER_SMELL = 7;
 const TOUCH_DISTANCE = 0.65;
 const BOSS_TOUCH_DISTANCE = 0.85;
 const EXIT_REACH = 0.35;
@@ -32,7 +33,20 @@ const FRENZY_SPEED = 7;
 const MINION_DISTANCE = 4;
 const AMBUSH_SIZE = 3;
 const MOST_ENEMIES = 10;
-const ENEMY_SPEED: Record<EnemyKind, number> = { slime: 1.3, hunter: 1.9, ghost: 1.4 };
+const SURVIVE_TIME = 60;
+const REINFORCE_EVERY = 7;
+const CUB_REACH = 0.7;
+const CUB_BEHIND_TICKS = 16;
+const TIDE = { low: 9, rising: 2, high: 6 };
+const TIDE_DEPTH = 3;
+const WADING = 0.55;
+const ERUPT_EVERY = 4.5;
+const ERUPT_WARN = 1.4;
+const LAVA_TIME = 0.6;
+const WALLS_FALL_AFTER = 45;
+const WALL_EVERY = 0.35;
+const WALL_WARN = 1;
+const FALLING_RINGS = 3;
 const CURSES: CurseKind[] = ['reverse', 'drop', 'frenzy'];
 const SPAWNS: Cell[] = [{ x: 1, y: 1 }, { x: COLS - 2, y: ROWS - 2 }];
 
@@ -40,7 +54,7 @@ export type Item = ItemKind | 'exit';
 export type Status = 'playing' | 'won' | 'lost';
 export type CurseKind = 'reverse' | 'drop' | 'frenzy';
 export type GameEvent = 'place' | 'explode' | 'pickup' | 'hurt' | 'enemyDown' | 'exitOpen' | 'won' | 'lost'
-  | 'kick' | 'teleport' | 'shieldBreak' | 'curse' | 'bossWarn' | 'bossStrike' | 'bossHit' | 'down' | 'revive' | 'ambush';
+  | 'kick' | 'teleport' | 'shieldBreak' | 'curse' | 'bossWarn' | 'bossStrike' | 'bossHit' | 'down' | 'revive' | 'ambush' | 'steal' | 'key' | 'rescue' | 'cubLost' | 'tideWarn' | 'splash' | 'rumble' | 'erupt' | 'wallFall';
 
 export interface PlayerInput { dir: Dir | null; bomb: boolean; detonate: boolean }
 export interface Player extends Loadout {
@@ -56,7 +70,11 @@ export interface Player extends Loadout {
   /** Seconds a partner has already spent bringing this player back. */
   revival: number;
 }
-export interface Enemy extends Walker { id: number; kind: EnemyKind }
+export interface Cub extends Cell {
+  /** The player who leads the cub, or null while it waits for someone. */
+  leader: number | null;
+}
+export interface Tide { cells: Set<number>; phase: 'low' | 'rising' | 'high'; timer: number }
 export interface Bomb {
   id: number; owner: number; x: number; y: number; fuse: number; range: number; remote: boolean; passableFor: Set<number>;
   slide: Dir | null;
@@ -76,10 +94,37 @@ export function shareLives(lives: number[]): number[] {
   return shared;
 }
 
+/** A strip along a random side of the board. */
+function tideCells(random: Random): Set<number> {
+  const side = pick(DIRS, random);
+  const cells = new Set<number>();
+  for (let y = 1; y < ROWS - 1; y++) {
+    for (let x = 1; x < COLS - 1; x++) {
+      const depth = { up: y, down: ROWS - 1 - y, left: x, right: COLS - 1 - x }[side];
+      if (depth <= TIDE_DEPTH) cells.add(cellKey(x, y));
+    }
+  }
+  return cells;
+}
+
+/** The cells between the pillars, ring by ring from the outside in. */
+function spiral(): number[] {
+  const keys: number[] = [];
+  for (let ring = 1; ring <= FALLING_RINGS; ring++) {
+    const right = COLS - 1 - ring;
+    const bottom = ROWS - 1 - ring;
+    for (let x = ring; x < right; x++) keys.push(cellKey(x, ring));
+    for (let y = ring; y < bottom; y++) keys.push(cellKey(right, y));
+    for (let x = right; x > ring; x--) keys.push(cellKey(x, bottom));
+    for (let y = bottom; y > ring; y--) keys.push(cellKey(ring, y));
+  }
+  return keys.filter((key) => cellAt(key).x % 2 === 1 || cellAt(key).y % 2 === 1);
+}
+
 const IDLE: PlayerInput = { dir: null, bomb: false, detonate: false };
 
 /** Free of rendering, clocks and Math.random so that two devices can later replay the same inputs. */
-export class World implements Arena {
+export class World implements Field {
   readonly tiles: Tile[];
   readonly ice: Set<number>;
   readonly teleports: Map<number, number>;
@@ -93,6 +138,21 @@ export class World implements Arena {
   boss: Boss | null;
   bombs: Bomb[] = [];
   status: Status = 'playing';
+  /** Who won the arena; null means nobody did. */
+  winner: number | null = null;
+  keysLeft: number;
+  timeLeft: number;
+  cub: Cub | null;
+  readonly tide: Tide | null;
+  /** Cells where something is about to fall or erupt, with the seconds left. */
+  readonly danger = new Map<number, number>();
+  readonly goal: Goal;
+  readonly level: Level;
+  private readonly trail: Cell[] = [];
+  private untilReinforcement = REINFORCE_EVERY;
+  private untilEruption = ERUPT_EVERY;
+  private untilWall = WALLS_FALL_AFTER;
+  private readonly fallingWalls: number[];
   private readonly hidden: Map<number, Item>;
   private readonly ambushers: EnemyKind[];
   private doorHit = false;
@@ -110,27 +170,49 @@ export class World implements Arena {
     this.ice = layout.ice;
     this.teleports = layout.teleports;
     this.hidden = layout.hidden;
-    this.enemies = layout.enemies.map(({ kind, cell }) => ({ id: this.nextId++, kind, ...cell, dir: null, target: cell }));
+    this.level = level;
+    this.goal = level.goal ?? 'clear';
+    this.keysLeft = level.items.filter((i) => i === 'key').length;
+    this.timeLeft = level.seconds ?? SURVIVE_TIME;
+    this.cub = layout.cub && { ...layout.cub, leader: null };
+    this.tide = level.tide ? { cells: tideCells(this.random), phase: 'low', timer: TIDE.low } : null;
+    this.fallingWalls = level.arena ? spiral() : [];
+    this.enemies = layout.enemies.map(({ kind, cell }) => createEnemy(this.nextId++, kind, cell));
     this.ambushers = level.enemies.length > 0 ? level.enemies : ['slime'];
     this.boss = level.boss ? createBoss(level.boss, BOSS_CELL) : null;
   }
 
-  get exitOpen() { return this.enemies.length === 0 && !this.boss; }
+  get exitOpen() {
+    if (this.level.arena) return false;
+    switch (this.goal) {
+      case 'clear': return this.enemies.length === 0 && !this.boss;
+      case 'keys': return this.keysLeft === 0;
+      case 'rescue': return this.cub !== null && this.cub.leader !== null;
+      case 'survive': return false;
+    }
+  }
   get targets(): Player[] { return this.players.filter((p) => p.dying <= 0 && p.lives > 0); }
+
+  get prey(): Player[] { return this.targets.filter((p) => p.grace <= 0); }
+
+  isFlooded(key: number) { return this.tide?.phase === 'high' && this.tide.cells.has(key); }
 
   tileAt(x: number, y: number): Tile { return this.tiles[cellKey(x, y)] ?? 'wall'; }
 
   step(inputs: PlayerInput[]): GameEvent[] {
     this.events = [];
     if (this.status !== 'playing') return this.events;
+    const wasOpen = this.exitOpen;
     this.updateFlames();
+    this.updateTide();
+    this.updateDanger();
     this.players.forEach((p, i) => this.updatePlayer(p, inputs[i] ?? IDLE));
-    for (const e of this.enemies) {
-      if (this.avoidBomb(e) !== 'stuck') walk(e, ENEMY_SPEED[e.kind] * TICK, () => this.chooseDir(e));
-    }
+    this.updateCub();
+    for (const e of this.enemies) updateEnemy(e, this, this.level.haste ?? 1);
     if (this.boss) updateBoss(this.boss, this);
     this.updateBombs();
     this.resolveHits();
+    if (this.exitOpen && !wasOpen) this.emit('exitOpen');
     this.resolveOutcome();
     return this.events;
   }
@@ -140,6 +222,14 @@ export class World implements Arena {
   canEnter({ x, y }: Cell, throughCrates: boolean) {
     const tile = this.tileAt(x, y);
     return (tile === 'floor' || (throughCrates && tile === 'crate')) && !this.bombAt(x, y);
+  }
+
+  stealBomb(cell: Cell): boolean {
+    const bomb = this.bombAt(cell.x, cell.y);
+    if (!bomb || bomb.slide) return false;
+    this.bombs = this.bombs.filter((b) => b !== bomb);
+    this.emit('steal');
+    return true;
   }
 
   /** Turns a walker back when a bomb has landed in the cell it was already heading for. */
@@ -160,7 +250,7 @@ export class World implements Arena {
     if (count <= 0) return;
     const cell = cellAt(key);
     for (let i = 0; i < count; i++) {
-      this.enemies.push({ id: this.nextId++, kind: pick(this.ambushers, this.random), ...cell, dir: null, target: cell });
+      this.enemies.push(createEnemy(this.nextId++, pick(this.ambushers, this.random), cell));
     }
     this.emit('ambush');
   }
@@ -176,7 +266,7 @@ export class World implements Arena {
     }
     if (cells.length === 0) return;
     const cell = pick(cells, this.random);
-    this.enemies.push({ id: this.nextId++, kind, ...cell, dir: null, target: cell });
+    this.enemies.push(createEnemy(this.nextId++, kind, cell));
   }
 
   private bombAt(x: number, y: number) { return this.bombs.find((b) => b.x === x && b.y === y); }
@@ -197,6 +287,83 @@ export class World implements Arena {
     }
   }
 
+  private updateTide() {
+    const { tide } = this;
+    if (!tide) return;
+    tide.timer -= TICK;
+    if (tide.timer <= 0) {
+      tide.phase = tide.phase === 'low' ? 'rising' : tide.phase === 'rising' ? 'high' : 'low';
+      tide.timer = TIDE[tide.phase];
+      if (tide.phase === 'rising') this.emit('tideWarn');
+    }
+    if (tide.phase !== 'high') return;
+    const dry = this.bombs.filter((b) => !tide.cells.has(cellKey(b.x, b.y)));
+    if (dry.length < this.bombs.length) this.emit('splash');
+    this.bombs = dry;
+  }
+
+  private updateDanger() {
+    for (const [key, left] of this.danger) {
+      if (left > TICK) { this.danger.set(key, left - TICK); continue; }
+      this.danger.delete(key);
+      if (this.level.arena) this.dropWall(key);
+      else this.hazards.set(key, LAVA_TIME);
+      this.emit(this.level.arena ? 'wallFall' : 'erupt');
+    }
+    if (this.level.arena) {
+      this.untilWall -= TICK;
+      if (this.untilWall > 0) return;
+      this.untilWall = WALL_EVERY;
+      const key = this.fallingWalls.shift();
+      if (key !== undefined) this.danger.set(key, WALL_WARN);
+    } else if (this.level.eruptions) {
+      this.untilEruption -= TICK;
+      if (this.untilEruption > 0) return;
+      this.untilEruption = ERUPT_EVERY;
+      const floor = [...this.tiles.keys()].filter((key) => this.tiles[key] === 'floor');
+      for (let i = 0; i < this.level.eruptions; i++) this.danger.set(pick(floor, this.random), ERUPT_WARN);
+      for (const p of this.targets) this.danger.set(cellKey(cellOf(p).x, cellOf(p).y), ERUPT_WARN);
+      this.emit('rumble');
+    }
+  }
+
+  private dropWall(key: number) {
+    const cell = cellAt(key);
+    this.tiles[key] = 'wall';
+    this.items.delete(key);
+    this.flames.delete(key);
+    this.bombs = this.bombs.filter((b) => b.x !== cell.x || b.y !== cell.y);
+    for (const p of this.targets) {
+      if (!overlaps(p, cell)) continue;
+      const at = cellOf(p);
+      if (at.x === cell.x && at.y === cell.y) {
+        p.lives = 0;
+        p.dying = DEATH_PAUSE;
+        this.emit('hurt');
+      } else Object.assign(p, at);
+    }
+  }
+
+  private updateCub() {
+    const { cub } = this;
+    if (!cub) return;
+    const leader = this.targets.find((p) => p.id === cub.leader);
+    if (leader) {
+      this.trail.push({ x: leader.x, y: leader.y });
+      if (this.trail.length > CUB_BEHIND_TICKS) Object.assign(cub, this.trail.shift());
+      return;
+    }
+    if (cub.leader !== null) {
+      cub.leader = null;
+      this.emit('cubLost');
+    }
+    const finder = this.targets.find((p) => within(p, cub, CUB_REACH));
+    if (!finder) return;
+    cub.leader = finder.id;
+    this.trail.length = 0;
+    this.emit('rescue');
+  }
+
   private updatePlayer(p: Player, input: PlayerInput) {
     if (p.dying > 0) {
       p.dying -= TICK;
@@ -204,20 +371,22 @@ export class World implements Arena {
       if (p.lives > 0) this.respawn(p);
       else {
         Object.assign(p, cellOf(p));
-        if (this.players.length > 1) this.emit('down');
+        if (this.players.length > 1 && !this.level.arena) this.emit('down');
       }
       return;
     }
     if (p.lives === 0) return this.awaitRevival(p);
     p.grace = Math.max(0, p.grace - TICK);
-    const distance = (p.curse?.kind === 'frenzy' ? FRENZY_SPEED : p.speed) * TICK;
+    const at = cellOf(p);
+    const wading = this.isFlooded(cellKey(at.x, at.y)) ? WADING : 1;
+    const distance = (p.curse?.kind === 'frenzy' ? FRENZY_SPEED : p.speed) * wading * TICK;
     const wanted = input.dir && p.curse?.kind === 'reverse' ? OPPOSITE[input.dir] : input.dir;
     const dir = this.steer(p, wanted, distance);
     p.moving = dir !== null;
     if (dir) {
       const { x, y } = p;
       p.facing = dir;
-      if (p.kick) this.kickBomb(p, dir);
+      if (p.kick || this.level.lowGravity) this.kickBomb(p, dir);
       this.movePlayer(p, dir, distance);
       if (p.x === x && p.y === y) p.slide = null;
     }
@@ -230,6 +399,7 @@ export class World implements Arena {
   }
 
   private awaitRevival(p: Player) {
+    if (this.level.arena) return;
     const donor = this.targets.find((o) => o.lives > 1 && within(o, p, REVIVE_REACH));
     p.revival = donor ? p.revival + TICK : Math.max(0, p.revival - TICK);
     if (!donor || p.revival < REVIVE_TIME) return;
@@ -298,7 +468,7 @@ export class World implements Arena {
     const bomb = this.bombAt(ahead.x, ahead.y);
     if (!bomb || bomb.slide || bomb.passableFor.has(p.id)) return;
     const touching = Math.abs(p[along] - cell[along]) < EPS && Math.abs(p[across] - cell[across]) < KICK_LANE;
-    if (touching && this.slideInto(bomb, neighbour(bomb, dir))) {
+    if (touching && this.advanceBomb(bomb, dir)) {
       bomb.slide = dir;
       this.emit('kick');
     }
@@ -308,14 +478,22 @@ export class World implements Arena {
     const tile = this.tileAt(cell.x, cell.y);
     return (tile === 'floor' || tile === 'tunnel') && !this.bombAt(cell.x, cell.y)
       && !this.targets.some((p) => overlaps(p, cell))
-      && !this.enemies.some((e) => overlaps(e, cell))
+      && !this.enemies.some((e) => e.buried <= 0 && overlaps(e, cell))
       && !(this.boss && overlaps(this.boss, cell));
   }
 
-  private slideInto(b: Bomb, cell: Cell): boolean {
+  private advanceBomb(b: Bomb, dir: Dir): boolean {
+    const next = neighbour(b, dir);
+    if (this.slideInto(b, next)) return true;
+    const obstacle = this.tileAt(next.x, next.y);
+    if (!this.level.lowGravity || (obstacle !== 'crate' && obstacle !== 'wall')) return false;
+    return this.slideInto(b, neighbour(next, dir), 2);
+  }
+
+  private slideInto(b: Bomb, cell: Cell, steps = 1): boolean {
     if (!this.isFreeForBomb(cell)) return false;
     Object.assign(b, cell);
-    b.lag += 1;
+    b.lag += steps;
     b.passableFor.clear();
     if (this.flames.has(cellKey(cell.x, cell.y))) b.fuse = 0;
     return true;
@@ -330,7 +508,7 @@ export class World implements Arena {
       Object.assign(b, exit);
       this.emit('teleport');
     }
-    if (this.slideInto(b, neighbour(b, b.slide))) return;
+    if (this.advanceBomb(b, b.slide)) return;
     b.slide = null;
     b.lag = 0;
   }
@@ -382,6 +560,11 @@ export class World implements Arena {
     const item = this.items.get(key);
     if (!item || item === 'exit') return;
     this.items.delete(key);
+    if (item === 'key') {
+      this.keysLeft--;
+      this.emit('key');
+      return;
+    }
     if (item === 'skull') {
       p.curse = { kind: pick(CURSES, this.random), left: CURSE_TIME, dropIn: 0 };
       this.emit('curse');
@@ -389,40 +572,6 @@ export class World implements Arena {
     }
     applyUpgrade(p, item);
     this.emit('pickup');
-  }
-
-  private chooseDir(e: Enemy): Dir | null {
-    if (e.kind === 'hunter') {
-      const scent = this.dirTowardsPlayer(e);
-      if (scent) return scent;
-    }
-    const open = DIRS.filter((d) => this.canEnter(neighbour(e, d), e.kind === 'ghost'));
-    if (open.length === 0) return null;
-    if (e.dir && open.includes(e.dir) && this.random() < 0.7) return e.dir;
-    return pick(open, this.random);
-  }
-
-  private dirTowardsPlayer(e: Enemy): Dir | null {
-    const prey = new Set(this.targets.filter((p) => p.grace <= 0).map((p) => cellKey(cellOf(p).x, cellOf(p).y)));
-    if (prey.size === 0) return null;
-    const seen = new Set([cellKey(e.x, e.y)]);
-    let frontier: { cell: Cell; first: Dir | null }[] = [{ cell: { x: e.x, y: e.y }, first: null }];
-    for (let depth = 0; depth < HUNTER_SMELL; depth++) {
-      const next: typeof frontier = [];
-      for (const c of frontier) {
-        for (const d of DIRS) {
-          const cell = neighbour(c.cell, d);
-          const key = cellKey(cell.x, cell.y);
-          if (seen.has(key) || !this.canEnter(cell, false)) continue;
-          seen.add(key);
-          const first = c.first ?? d;
-          if (prey.has(key)) return first;
-          next.push({ cell, first });
-        }
-      }
-      frontier = next;
-    }
-    return null;
   }
 
   private updateBombs() {
@@ -436,12 +585,12 @@ export class World implements Arena {
     const ignite = (x: number, y: number): boolean => {
       const key = cellKey(x, y);
       const tile = this.tileAt(x, y);
-      if (tile === 'wall') return false;
+      if (tile === 'wall' || this.isFlooded(key)) return false;
       this.flames.set(key, FLAME_TIME);
       if (tile === 'crate') this.tiles[key] = 'burning';
       if (tile === 'crate' || tile === 'burning') return false;
       if (this.items.get(key) === 'exit') this.doorHit = true;
-      else this.items.delete(key);
+      else if (this.items.get(key) !== 'key') this.items.delete(key);
       const chained = this.bombAt(x, y);
       if (chained && !exploded.has(chained)) { exploded.add(chained); queue.push(chained); }
       return true;
@@ -460,8 +609,12 @@ export class World implements Arena {
 
   private resolveHits() {
     const isIn = (area: Map<number, number>, e: Cell) => { const c = cellOf(e); return area.has(cellKey(c.x, c.y)); };
-    const wasOpen = this.exitOpen;
-    const survivors = this.enemies.filter((e) => !isIn(this.flames, e));
+    const survivors = this.enemies.filter((e) => {
+      if (e.buried > 0 || e.grace > 0 || !isIn(this.flames, e)) return true;
+      e.hp--;
+      e.grace = HEDGEHOG_GRACE;
+      return e.hp > 0;
+    });
     if (survivors.length < this.enemies.length) {
       this.enemies = survivors;
       this.emit('enemyDown');
@@ -476,11 +629,10 @@ export class World implements Arena {
         this.revealExit(cellOf(boss));
       }
     }
-    if (this.exitOpen && !wasOpen) this.emit('exitOpen');
 
     for (const p of this.targets) {
       if (p.grace > 0) continue;
-      const touched = this.enemies.some((e) => within(e, p, TOUCH_DISTANCE))
+      const touched = this.enemies.some((e) => e.buried <= 0 && within(e, p, TOUCH_DISTANCE))
         || (this.boss !== null && within(this.boss, p, BOSS_TOUCH_DISTANCE));
       if (!touched && !isIn(this.flames, p) && !isIn(this.hazards, p)) continue;
       if (p.shield) {
@@ -502,13 +654,38 @@ export class World implements Arena {
     else this.hidden.set(key, 'exit');
   }
 
+  private resolveArena() {
+    // The other hero may still fall while the first one is on the way down: that is a draw.
+    if (!this.players.some((p) => p.lives === 0 && p.dying <= 0)) return;
+    const standing = this.targets;
+    this.winner = standing.length === 1 ? standing[0].id : null;
+    this.status = 'won';
+    this.emit('won');
+  }
+
+  private resolveSurvival() {
+    this.timeLeft -= TICK;
+    if (this.timeLeft <= 0) {
+      this.status = 'won';
+      this.emit('won');
+      return;
+    }
+    this.untilReinforcement -= TICK;
+    if (this.untilReinforcement > 0) return;
+    this.untilReinforcement = REINFORCE_EVERY;
+    if (this.enemies.length < MOST_ENEMIES) this.spawnEnemy(pick(this.ambushers, this.random));
+  }
+
   private resolveOutcome() {
+    if (this.level.arena) return this.resolveArena();
     if (this.players.every((p) => p.lives === 0 && p.dying <= 0)) {
       this.status = 'lost';
       this.emit('lost');
       return;
     }
+    if (this.goal === 'survive') return this.resolveSurvival();
     const atExit = (p: Player) => {
+      if (this.cub && this.cub.leader !== p.id) return false;
       const cell = cellOf(p);
       return this.items.get(cellKey(cell.x, cell.y)) === 'exit' && within(p, cell, EXIT_REACH);
     };

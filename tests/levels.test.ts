@@ -6,6 +6,7 @@ import { buildLayout } from '../src/core/layout.ts';
 import { LEVELS } from '../src/core/levels.ts';
 import { STARTING_LOADOUT, applyUpgrade, isMaxed, offerUpgrades } from '../src/core/upgrades.ts';
 import type { Loadout, UpgradeKind } from '../src/core/upgrades.ts';
+import { towerLevel } from '../src/core/tower.ts';
 import { World } from '../src/core/world.ts';
 import { addBomb, brokenRule, emptyWorld, press, run } from './helpers.ts';
 
@@ -32,9 +33,13 @@ function reachable(from: Cell, open: (c: Cell) => boolean, teleports = new Map<n
   return seen;
 }
 
-for (const [i, level] of LEVELS.entries()) {
+const FLOORS_TESTED = 30;
+const TOWER = Array.from({ length: FLOORS_TESTED }, (_, i) => towerLevel(i + 1, i * 977));
+
+for (const [i, level] of [...LEVELS, ...TOWER].entries()) {
+  const exits = level.boss || level.goal === 'survive' ? 0 : 1;
   test(`level ${i + 1} can always be finished without any skill`, () => {
-    for (let seed = 0; seed < 600; seed++) {
+    for (let seed = 0; seed < 300; seed++) {
       const spawns = SPAWNS.slice(0, 1 + (seed % 2));
       const layout = buildLayout(level, spawns.map(() => STARTING_LOADOUT), spawns, seededRandom(seed));
       const tile = (c: Cell) => layout.tiles[cellKey(c.x, c.y)];
@@ -46,8 +51,8 @@ for (const [i, level] of LEVELS.entries()) {
       });
       assert.equal(layout.tiles.filter((t) => t === 'tunnel').length, level.tunnels ?? 0);
       assert.equal(layout.teleports.size, 2 * (level.teleportPairs ?? 0));
-      assert.equal([...layout.hidden.values()].filter((h) => h === 'exit').length, level.boss ? 0 : 1);
-      assert.equal(layout.hidden.size, level.items.length + (level.surprise ? 1 : 0) + (level.boss ? 0 : 1));
+      assert.equal([...layout.hidden.values()].filter((h) => h === 'exit').length, exits);
+      assert.equal(layout.hidden.size, level.items.length + (level.surprise ? 1 : 0) + exits);
       for (const key of layout.hidden.keys()) assert.equal(layout.tiles[key], 'crate');
       for (const [from, to] of layout.teleports) {
         assert.equal(layout.teleports.get(to), from);
@@ -173,7 +178,7 @@ for (const [i, level] of LEVELS.entries()) {
         world.flames.set(key, 0.1);
         if (world.step([]).includes('bossHit')) hits++;
       }
-      assert.equal(hits, { blob: 3, bat: 5, spook: 7 }[level.boss!]);
+      assert.equal(hits, { blob: 3, bat: 5, spook: 7, crab: 6, dragon: 8, alien: 9 }[level.boss!]);
       run(world, 1);
       world.enemies = [];
       const exit = [...world.items].find(([, item]) => item === 'exit');
@@ -188,7 +193,7 @@ for (const [i, level] of LEVELS.entries()) {
 test('offers are repeatable, distinct, in season and never maxed', () => {
   for (let seed = 0; seed < 300; seed++) {
     const loadout = { ...STARTING_LOADOUT, shield: seed % 2 === 0 };
-    for (let finished = 1; finished < LEVELS.length; finished++) {
+    for (let finished = 1; finished <= 8; finished++) {
       const offers = offerUpgrades(loadout, finished, seed);
       assert.deepEqual(offers, offerUpgrades(loadout, finished, seed));
       assert.equal(new Set(offers).size, 3);

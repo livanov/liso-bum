@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { createEnemy } from '../src/core/enemies.ts';
 import { TICK, cellKey } from '../src/core/grid.ts';
 import type { CurseKind } from '../src/core/world.ts';
 import { addBomb, brokenRule, emptyWorld, press, run } from './helpers.ts';
@@ -29,7 +30,7 @@ test('a kicked bomb stops before crates, bombs, enemies and players', () => {
     ['crate', (w) => { w.tiles[cellKey(7, 1)] = 'crate'; }],
     ['bomb', (w) => { addBomb(w, { x: 7, y: 1 }); }],
     ['enemy', (w) => {
-      w.enemies = [{ id: 9, kind: 'slime', x: 7, y: 1, dir: null, target: { x: 7, y: 1 } }];
+      w.enemies = [createEnemy(9, 'slime', { x: 7, y: 1 })];
       for (const c of [[6, 1], [8, 1], [7, 2]]) if (c[0] !== 6) w.tiles[cellKey(c[0], c[1])] = 'crate';
     }],
     ['player', (w) => { Object.assign(w.players[1], { x: 7, y: 1 }); }],

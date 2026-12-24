@@ -13,7 +13,12 @@ const MAX_DELAY = 12;
 const SPARE_TICKS = 2;
 const CHECK_EVERY_TICKS = 120;
 
-export interface Round { level: number; seed: number; loadouts: Loadout[] }
+export type Mode = 'story' | 'tower' | 'arena';
+export interface Round {
+  mode: Mode; level: number; seed: number; loadouts: Loadout[];
+  /** Rounds won so far in the arena. */
+  score: number[];
+}
 
 type Message =
   | { kind: 'hello'; build: string }

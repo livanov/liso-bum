@@ -102,6 +102,72 @@ const PAINTS: Record<string, Paint> = {
     for (const x of [18, 32, 46]) g.fillCircle(x, 50, 7);
     g.fillStyle(0x2d3560).fillEllipse(24, 27, 9, 13).fillEllipse(40, 27, 9, 13).fillEllipse(32, 40, 8, 6);
   },
+  hedgehog: (g) => {
+    g.fillStyle(0x000000, 0.2).fillEllipse(32, 57, 46, 10);
+    g.fillStyle(0x5f4632);
+    for (let i = 0; i < 9; i++) {
+      const turn = Math.PI * (1 + i / 8);
+      const [x, y] = [32 + Math.cos(turn) * 28, 40 + Math.sin(turn) * 30];
+      g.fillTriangle(x, y, 32 + Math.cos(turn - 0.3) * 18, 40 + Math.sin(turn - 0.3) * 18, 32 + Math.cos(turn + 0.3) * 18, 40 + Math.sin(turn + 0.3) * 18);
+    }
+    g.fillStyle(0x7d5c40).fillCircle(32, 38, 20);
+    g.fillStyle(0xf0cfa0).fillEllipse(32, 45, 32, 20);
+    eyes(g, 40, 8, 5);
+    g.fillStyle(0x2a1a14).fillCircle(32, 49, 3.5);
+  },
+  mole: (g) => {
+    g.fillStyle(0x000000, 0.2).fillEllipse(32, 58, 44, 9);
+    g.fillStyle(0x4a4658).fillRoundedRect(12, 14, 40, 43, { tl: 20, tr: 20, bl: 10, br: 10 });
+    g.fillStyle(0xf4a6b0).fillEllipse(14, 48, 14, 10).fillEllipse(50, 48, 14, 10).fillCircle(32, 36, 6);
+    g.lineStyle(3, 0x1c1c2b).strokeCircle(23, 27, 7).strokeCircle(41, 27, 7).lineBetween(30, 27, 34, 27);
+    g.fillStyle(0xffffff).fillCircle(23, 27, 5.5).fillCircle(41, 27, 5.5).fillRect(29, 43, 6, 6);
+    g.fillStyle(0x1c1c2b).fillCircle(24, 28, 2.5).fillCircle(42, 28, 2.5);
+  },
+  mound: (g) => {
+    g.fillStyle(0x5a3b24).fillEllipse(32, 48, 52, 24);
+    g.fillStyle(0x7d5534).fillEllipse(32, 42, 38, 22);
+    g.fillStyle(0x9c7048).fillCircle(24, 38, 5).fillCircle(38, 36, 6).fillCircle(32, 45, 4);
+  },
+  thief: (g) => {
+    g.fillStyle(0x000000, 0.2).fillEllipse(32, 59, 36, 8);
+    g.fillStyle(0x6c7388).fillCircle(15, 14, 8).fillCircle(49, 14, 8);
+    g.fillStyle(0x8f97ad).fillCircle(32, 32, 23);
+    g.fillStyle(0x23263a).fillRoundedRect(10, 22, 44, 16, 8);
+    eyes(g, 30, 9, 6);
+    g.fillStyle(0xe6e9f2).fillEllipse(32, 45, 20, 12);
+    g.fillStyle(0x23263a).fillCircle(32, 42, 3.5);
+  },
+  cub: (g) => {
+    g.fillStyle(0x000000, 0.2).fillEllipse(32, 57, 26, 7);
+    g.fillStyle(0xffc27a).fillTriangle(17, 34, 19, 15, 31, 26).fillTriangle(47, 34, 45, 15, 33, 26);
+    g.fillStyle(0xffc27a).fillCircle(32, 40, 16);
+    g.fillStyle(0xfff4e6).fillEllipse(32, 47, 19, 12);
+    eyes(g, 38, 7, 5);
+    g.fillStyle(0x3a2230).fillCircle(32, 46, 2.5);
+  },
+  water: (g) => {
+    g.fillStyle(0x2f9fe0, 0.72).fillRect(0, 0, 64, 64);
+    g.lineStyle(4, 0xbfe9ff, 0.8);
+    for (const [x, y] of [[8, 16], [36, 34], [10, 50]]) g.beginPath().arc(x + 9, y, 9, Math.PI, 0).strokePath();
+  },
+  'water-edge': (g) => {
+    g.fillStyle(0x2f9fe0, 0.3).fillRect(0, 0, 64, 64);
+    g.fillStyle(0xbfe9ff, 0.9).fillCircle(16, 20, 4).fillCircle(46, 14, 3).fillCircle(34, 44, 5);
+  },
+  'hazard-lava': (g) => {
+    g.fillStyle(0xd8341a).fillRoundedRect(0, 0, 64, 64, 16);
+    g.fillStyle(0xff8a1f).fillCircle(22, 24, 15).fillCircle(44, 42, 15);
+    g.fillStyle(0xffe27a).fillCircle(20, 22, 7).fillCircle(45, 43, 7);
+  },
+  'hazard-beam': (g) => {
+    g.fillStyle(0x25d08a, 0.6).fillRect(0, 0, 64, 64);
+    g.fillStyle(0xd6ffec).fillCircle(32, 32, 20);
+  },
+  'item-key': (g) => {
+    badge(0xfff0a8)(g);
+    g.lineStyle(6, 0xd9920f).strokeCircle(32, 22, 7).lineBetween(32, 29, 32, 48);
+    g.fillStyle(0xd9920f).fillRect(33, 38, 9, 4).fillRect(33, 44, 7, 4);
+  },
   'item-bomb': (g) => {
     badge(0x5bb0ff)(g);
     g.fillStyle(0x25253a).fillCircle(31, 33, 11);
@@ -269,9 +335,64 @@ const BOSS_PAINTS: Record<BossKind, Paint> = {
     g.fillStyle(0xff4d5e).fillTriangle(56, 90, 38, 82, 38, 100).fillTriangle(56, 90, 74, 82, 74, 100);
     crown(g, 24);
   },
+  crab: (g) => {
+    g.fillStyle(0x000000, 0.2).fillEllipse(56, 102, 90, 14);
+    for (const s of [-1, 1]) {
+      g.lineStyle(8, 0xb8361f).lineBetween(56 + s * 30, 82, 56 + s * 46, 100).lineBetween(56 + s * 20, 86, 56 + s * 30, 104);
+      g.fillStyle(0xe2502f).fillCircle(56 + s * 42, 34, 14);
+      g.fillStyle(0xffffff, 0.35).fillCircle(56 + s * 45, 30, 4);
+      g.lineStyle(7, 0xb8361f).lineBetween(56 + s * 36, 46, 56 + s * 30, 62);
+    }
+    g.fillStyle(0xe2502f).fillEllipse(56, 70, 78, 50);
+    g.fillStyle(0xff8a62).fillEllipse(56, 82, 50, 20);
+    bossEyes(g, 60, 15, 0x7a1f10);
+    g.fillStyle(0x7a1f10).fillRoundedRect(42, 82, 28, 6, 3);
+    g.fillStyle(0x23407a).fillRoundedRect(34, 28, 44, 12, 4).fillTriangle(30, 30, 56, 10, 82, 30);
+    g.fillStyle(0xffd34d).fillCircle(56, 25, 5);
+  },
+  dragon: (g) => {
+    g.fillStyle(0x000000, 0.2).fillEllipse(56, 104, 76, 13);
+    for (const s of [-1, 1]) {
+      g.fillStyle(0x1f7a4a).fillTriangle(56 + s * 24, 70, 56 + s * 56, 30, 56 + s * 52, 82);
+      g.fillStyle(0xf2d9a0).fillTriangle(56 + s * 14, 26, 56 + s * 30, 4, 56 + s * 30, 32);
+    }
+    g.fillStyle(0x2fa862).fillRoundedRect(20, 22, 72, 78, 30);
+    g.fillStyle(0xc9f0a0).fillEllipse(56, 82, 46, 32);
+    bossEyes(g, 50, 16, 0x145232);
+    g.fillStyle(0x145232).fillCircle(48, 72, 3).fillCircle(64, 72, 3);
+    g.fillStyle(0xff6b1a).fillTriangle(44, 84, 68, 84, 56, 102);
+    g.fillStyle(0xffd34d).fillTriangle(50, 84, 62, 84, 56, 94);
+  },
+  alien: (g) => {
+    g.fillStyle(0x000000, 0.2).fillEllipse(56, 105, 60, 10);
+    g.fillStyle(0xbfe9ff, 0.45).fillCircle(56, 48, 40);
+    g.lineStyle(4, 0x59c26a).lineBetween(46, 22, 38, 6).lineBetween(66, 22, 74, 6);
+    g.fillStyle(0xffd34d).fillCircle(38, 6, 5).fillCircle(74, 6, 5);
+    g.fillStyle(0x7ce08a).fillEllipse(56, 46, 56, 52);
+    bossEyes(g, 46, 14, 0x2d6b3a);
+    g.fillStyle(0x2d6b3a).fillRoundedRect(46, 63, 20, 5, 2);
+    g.fillStyle(0x8a92b8).fillEllipse(56, 82, 104, 30);
+    g.fillStyle(0xc3cae6).fillEllipse(56, 76, 84, 18);
+    for (const x of [24, 45, 67, 88]) g.fillStyle(0xff4d9e).fillCircle(x, 86, 4);
+  },
 };
 
+const LIGHT_SIZE = CELL * 7;
+
+function createLight(scene: Phaser.Scene) {
+  const canvas = scene.textures.createCanvas('light', LIGHT_SIZE, LIGHT_SIZE)!;
+  const half = LIGHT_SIZE / 2;
+  const glow = canvas.context.createRadialGradient(half, half, 0, half, half, half);
+  glow.addColorStop(0, 'rgba(255,255,255,1)');
+  glow.addColorStop(0.55, 'rgba(255,255,255,0.95)');
+  glow.addColorStop(1, 'rgba(255,255,255,0)');
+  canvas.context.fillStyle = glow;
+  canvas.context.fillRect(0, 0, LIGHT_SIZE, LIGHT_SIZE);
+  canvas.refresh();
+}
+
 export function createTextures(scene: Phaser.Scene) {
+  createLight(scene);
   for (const [key, paint] of Object.entries(BOSS_PAINTS)) {
     const g = scene.make.graphics({}, false);
     paint(g);

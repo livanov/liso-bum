@@ -24,7 +24,11 @@
         <p id="dialog-text"></p>
         <div id="dialog-choices" hidden></div>
         <button id="dialog-button"></button>
-        <button id="dialog-friend" class="quiet" hidden>👥 Играй с приятел</button>
+        <div id="dialog-title-menu" hidden>
+          <button id="dialog-tower" class="quiet">🗼 Безкрайната кула</button>
+          <button id="dialog-friend" class="quiet">👥 Играй с приятел</button>
+        </div>
+        <button id="dialog-quit" class="quiet" hidden></button>
         <div id="lobby" hidden>
           <div id="lobby-start">
             <button id="lobby-host">Създай стая</button>
@@ -38,6 +42,11 @@
             <p>Кажи този код на приятеля си:</p>
             <strong id="lobby-code"></strong>
             <button id="lobby-share">Изпрати линк</button>
+          </div>
+          <div id="lobby-modes" hidden>
+            <button data-mode="story">🦊 Заедно през нивата</button>
+            <button data-mode="tower">🗼 Заедно в кулата</button>
+            <button data-mode="arena">⚔️ Един срещу друг</button>
           </div>
           <p id="lobby-status" role="status"></p>
           <button id="lobby-back" class="quiet">Назад</button>

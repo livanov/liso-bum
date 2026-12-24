@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { cellKey, manhattan, overlaps } from '../src/core/grid.ts';
+import { createEnemy } from '../src/core/enemies.ts';
 import { LEVELS } from '../src/core/levels.ts';
 import { STARTING_LOADOUT } from '../src/core/upgrades.ts';
 import { World } from '../src/core/world.ts';
@@ -36,10 +37,10 @@ for (const speed of SPEEDS) {
         const bombs = world.bombs.map((bomb) => ({ bomb, x: bomb.x, y: bomb.y }));
         world.step(players.map((p) => p())).forEach((e) => seen.add(e));
         for (const { w, x, y } of walkers) {
-          if (Math.abs(w.x - x) + Math.abs(w.y - y) > 0.5) continue;
+          if (w.kind === 'thief' || Math.abs(w.x - x) + Math.abs(w.y - y) > 0.5) continue;
           for (const b of bombs) {
-            // A bomb kicked away during this very tick is no longer there.
-            if (b.bomb.x !== b.x || b.bomb.y !== b.y) continue;
+            // A bomb kicked or washed away during this very tick is no longer there.
+            if (!world.bombs.includes(b.bomb) || b.bomb.x !== b.x || b.bomb.y !== b.y) continue;
             const closer = manhattan(w, b) < manhattan({ x, y }, b) - 1e-9;
             assert.ok(!(overlaps(w, b) && closer), `seed ${seed}, tick ${tick}: ${w.kind} walks onto a bomb`);
           }
@@ -111,7 +112,7 @@ test('the level is lost only when every player is out of lives', () => {
 
 test('an enemy turns back from a bomb dropped in the cell it is entering', () => {
   const world = emptyWorld();
-  world.enemies = [{ id: 1, kind: 'slime', x: 5.4, y: 1, dir: 'right', target: { x: 6, y: 1 } }];
+  world.enemies = [{ ...createEnemy(1, 'slime', { x: 5.4, y: 1 }), dir: 'right', target: { x: 6, y: 1 } }];
   addBomb(world, { x: 6, y: 1 }, { fuse: 60 });
   let furthest = 0;
   for (let i = 0; i < 600; i++) {

@@ -1,3 +1,4 @@
+import type { Mode } from '../net/coop.ts';
 import type { Link, LinkError } from '../net/link.ts';
 import { LINK_ERRORS } from './linkErrors.ts';
 
@@ -17,6 +18,7 @@ export function backToTitle() {
 
 export class Lobby {
   private readonly onLink: (link: Link, player: 0 | 1) => void;
+  private onMode: (mode: Mode) => void = () => {};
 
   constructor(onLink: (link: Link, player: 0 | 1) => void) {
     this.onLink = onLink;
@@ -29,13 +31,30 @@ export class Lobby {
     });
     el('lobby-share').addEventListener('click', () => void this.share());
     el('lobby-back').addEventListener('click', backToTitle);
+    for (const button of el('lobby-modes').querySelectorAll('button')) {
+      button.addEventListener('click', () => this.onMode(button.dataset.mode as Mode));
+    }
   }
 
   open() {
-    el('lobby').hidden = false;
-    el('lobby-start').hidden = false;
-    el('lobby-room').hidden = true;
+    this.showOnly('lobby-start');
     this.say('');
+  }
+
+  chooseMode(onMode: (mode: Mode) => void) {
+    this.onMode = onMode;
+    this.showOnly('lobby-modes');
+    this.say('');
+  }
+
+  waitForMode() {
+    this.showOnly(null);
+    this.say('Свързани! Приятелят ти избира игра…');
+  }
+
+  private showOnly(part: string | null) {
+    el('lobby').hidden = false;
+    for (const id of ['lobby-start', 'lobby-room', 'lobby-modes']) el(id).hidden = id !== part;
   }
 
   async join(code: string) {
@@ -57,7 +76,7 @@ export class Lobby {
     try {
       const link = await open(await import('../net/link.ts'));
       el('lobby-room').hidden = true;
-      this.say('Свързани! Започваме…');
+      this.say('Свързани!');
       this.onLink(link, player);
     } catch (error) {
       this.open();

@@ -10,6 +10,8 @@ export interface Layout {
   ice: Set<number>;
   teleports: Map<number, number>;
   enemies: { kind: EnemyKind; cell: Cell }[];
+  /** The lost cub of a 'rescue' level. */
+  cub: Cell | null;
 }
 
 export const BOSS_CELL: Cell = { x: 7, y: 5 };
@@ -84,13 +86,14 @@ export function buildLayout(level: Level, loadouts: Loadout[], spawns: Cell[], r
 
   const distant = (c: Cell) => spawns.every((s) => manhattan(s, c) >= ENEMY_DISTANCE);
   const takeDistant = (from: Cell[]) => from.splice(Math.max(0, from.findIndex(distant)), 1)[0];
+  const cub = level.goal === 'rescue' ? takeDistant(free) : null;
   const enemies = level.enemies.map((kind) => ({ kind, cell: takeDistant(free) }));
 
   const crates = free.slice(0, Math.round(free.length * level.crateDensity));
   crates.forEach((c) => { tiles[cellKey(c.x, c.y)] = 'crate'; });
   const hide = (item: ItemKind | 'exit', c: Cell | undefined) => { if (c) hidden.set(cellKey(c.x, c.y), item); };
-  if (!level.boss) hide('exit', takeDistant(crates));
-  const useful = (kind: ItemKind) => kind === 'skull' || loadouts.some((l) => !isMaxed(l, kind));
+  if (!level.boss && !level.arena && level.goal !== 'survive') hide('exit', takeDistant(crates));
+  const useful = (kind: ItemKind) => kind === 'skull' || kind === 'key' || loadouts.some((l) => !isMaxed(l, kind));
   const usefulOnly = <T extends ItemKind>(kinds: T[]) => {
     const left = kinds.filter(useful);
     return left.length > 0 ? pick<ItemKind>(left, random) : null;
@@ -103,5 +106,5 @@ export function buildLayout(level: Level, loadouts: Loadout[], spawns: Cell[], r
     const centre = pick(free, random);
     for (const c of free) if (manhattan(c, centre) <= ICE_PATCH_RADIUS) ice.add(cellKey(c.x, c.y));
   }
-  return { tiles, hidden, ice, teleports, enemies };
+  return { tiles, hidden, ice, teleports, enemies, cub };
 }

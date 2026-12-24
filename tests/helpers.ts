@@ -62,7 +62,7 @@ export function brokenRule(world: World): string | null {
     if (!Number.isInteger(b.x) || !Number.isInteger(b.y)) return `bomb off the grid at ${b.x},${b.y}`;
     if (!['floor', 'tunnel'].includes(world.tileAt(b.x, b.y))) return `bomb inside ${world.tileAt(b.x, b.y)}`;
     if (seen.has(key)) return `two bombs at ${b.x},${b.y}`;
-    if (b.lag < 0 || b.lag > 1 || (!b.slide && b.lag !== 0)) return `bomb lag ${b.lag}`;
+    if (b.lag < 0 || b.lag > (world.level.lowGravity ? 2 : 1) || (!b.slide && b.lag !== 0)) return `bomb lag ${b.lag}`;
     seen.add(key);
   }
   for (const e of [...world.enemies, ...(world.boss ? [world.boss] : [])]) {
