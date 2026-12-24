@@ -1,6 +1,6 @@
 import type { Mode } from '../net/coop.ts';
-import type { Link, LinkError } from '../net/link.ts';
-import { LINK_ERRORS } from './linkErrors.ts';
+import type { Link } from '../net/link.ts';
+import { explainLinkFailure } from './linkErrors.ts';
 
 const el = (id: string) => document.getElementById(id)!;
 const CODE_LENGTH = 4;
@@ -58,8 +58,8 @@ export class Lobby {
   }
 
   async join(code: string) {
-    this.say('Свързваме се… може да отнеме до 25 секунди.');
-    await this.connect(1, (net) => net.join(code));
+    this.say('Търсим стаята…');
+    await this.connect(1, (net) => net.join(code, () => this.say('Намерихме стаята! Свързваме двете устройства, може да отнеме до 40 секунди…')));
   }
 
   private async host() {
@@ -82,7 +82,7 @@ export class Lobby {
       // An old invitation must not come back on the next reload.
       history.replaceState(null, '', location.pathname + location.search);
       this.open();
-      this.say(LINK_ERRORS[error as LinkError] ?? 'Нещо се обърка. Опитай пак.', true);
+      this.say(explainLinkFailure(error), true);
     }
   }
 

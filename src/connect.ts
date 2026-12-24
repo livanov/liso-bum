@@ -1,5 +1,5 @@
-import { host, join, normalizeCode, type Link, type LinkError } from './net/link.ts';
-import { LINK_ERRORS } from './ui/linkErrors.ts';
+import { host, join, normalizeCode, type Link } from './net/link.ts';
+import { explainLinkFailure } from './ui/linkErrors.ts';
 
 const TEST_MS = 10_000;
 const TICK_MS = 1000 / 60;
@@ -28,7 +28,7 @@ async function connect(connecting: Promise<Link>) {
     $('room').hidden = true;
     await measure(link);
   } catch (error) {
-    show(LINK_ERRORS[error as LinkError] ?? String(error), 'bad');
+    show(explainLinkFailure(error), 'bad');
     $('again').hidden = false;
   }
 }
@@ -101,7 +101,7 @@ $('join').addEventListener('submit', (event) => {
   const code = normalizeCode(codeInput.value);
   if (code.length < 4) return show('Кодът е от 4 знака.', 'bad');
   show('Свързвам се…');
-  void connect(join(code));
+  void connect(join(code, () => show('Намерих стаята, свързвам двете устройства…')));
 });
 
 $('again').addEventListener('click', () => location.reload());
