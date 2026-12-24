@@ -2,58 +2,36 @@
 <html lang="bg">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#20243a" />
-    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🦊</text></svg>" />
-    <title>Лисо Бум</title>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎮</text></svg>" />
+    <title>Игрите на Лисо</title>
+    <script>
+      // Invitations sent before the site had several games point here.
+      if (/^#[a-z0-9]{4}$/i.test(location.hash)) location.replace('liso.html' + location.hash);
+    </script>
+    <style>
+      * { box-sizing: border-box; margin: 0; }
+      body { min-height: 100dvh; display: grid; place-items: center; padding: 20px; background: #20243a; color: #fff; font: 600 18px/1.4 system-ui, sans-serif; }
+      main { width: 100%; max-width: 640px; text-align: center; }
+      h1 { margin-bottom: 20px; font-size: 30px; line-height: 1.2; }
+      nav { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; }
+      a { display: grid; gap: 4px; padding: 22px; border: 4px solid transparent; border-radius: 20px; background: #fff; color: #20243a; text-decoration: none; }
+      a:hover, a:focus-visible { border-color: #f07f2e; outline: none; }
+      a:active { scale: 0.97; }
+      i { font-size: 60px; line-height: 1.2; font-style: normal; }
+      strong { font-size: 26px; }
+      small { font-size: 16px; font-weight: 400; color: #5b6078; }
+      @media (max-height: 480px) { a { padding: 12px; } i { font-size: 44px; } h1 { margin-bottom: 12px; } }
+    </style>
   </head>
   <body>
-    <header>
-      <span id="level"></span><span id="lives"></span><span id="partner"></span><span id="bombs"></span><span id="range"></span><span id="enemies"></span><span id="skills"></span>
-      <button id="pause" aria-label="Пауза">⏸</button>
-      <button id="mute" aria-label="Звук">🔊</button>
-    </header>
-    <main id="board"></main>
-    <div id="stick-zone"><div id="stick"><i></i></div></div>
-    <button id="bomb" aria-label="Бомба">💣</button>
-    <button id="detonate" aria-label="Дистанционно" hidden>📡</button>
-    <p id="waiting" role="status" hidden>Чакаме другия играч…</p>
-    <section id="dialog">
-      <div>
-        <h1 id="dialog-title"></h1>
-        <p id="dialog-text"></p>
-        <div id="dialog-choices" hidden></div>
-        <button id="dialog-button"></button>
-        <div id="dialog-title-menu" hidden>
-          <button id="dialog-tower" class="quiet">🗼 Безкрайната кула</button>
-          <button id="dialog-friend" class="quiet">👥 Играй с приятел</button>
-        </div>
-        <button id="dialog-quit" class="quiet" hidden></button>
-        <div id="lobby" hidden>
-          <div id="lobby-start">
-            <button id="lobby-host">Създай стая</button>
-            <p>или влез с код</p>
-            <form id="lobby-join">
-              <input id="lobby-input" aria-label="Код на стаята" placeholder="КОД" autocomplete="off" autocapitalize="characters" spellcheck="false" />
-              <button>Влез</button>
-            </form>
-          </div>
-          <div id="lobby-room" hidden>
-            <p>Кажи този код на приятеля си:</p>
-            <strong id="lobby-code"></strong>
-            <button id="lobby-share">Изпрати линк</button>
-          </div>
-          <div id="lobby-modes" hidden>
-            <button data-mode="story">🦊 Заедно през нивата</button>
-            <button data-mode="tower">🗼 Заедно в кулата</button>
-            <button data-mode="arena">⚔️ Един срещу друг</button>
-          </div>
-          <p id="lobby-status" role="status"></p>
-          <button id="lobby-back" class="quiet">Назад</button>
-        </div>
-        <p class="keys">Движение: стрелки или WASD · Бомба: интервал · Дистанционно: E или X · Пауза: P</p>
-      </div>
-    </section>
-    <script type="module" src="/src/main.ts"></script>
+    <main>
+      <h1>Какво ще играем?</h1>
+      <nav>
+        <a href="liso.html"><i>🦊</i><strong>Лисо Бум</strong><small>Лабиринти, бомби и врагове. Сам или с приятел.</small></a>
+        <a href="mines.html"><i>🚩</i><strong>Минички</strong><small>Разкопай поляната, без да настъпиш мина.</small></a>
+      </nav>
+    </main>
   </body>
 </html>

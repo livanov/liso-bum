@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="bg">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+    <meta name="theme-color" content="#20243a" />
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🦊</text></svg>" />
+    <title>Лисо Бум</title>
+  </head>
+  <body>
+    <header>
+      <span id="level"></span><span id="lives"></span><span id="partner"></span><span id="bombs"></span><span id="range"></span><span id="enemies"></span><span id="skills"></span>
+      <button id="pause" aria-label="Пауза">⏸</button>
+      <button id="mute" aria-label="Звук">🔊</button>
+    </header>
+    <main id="board"></main>
+    <div id="stick-zone"><div id="stick"><i></i></div></div>
+    <button id="bomb" aria-label="Бомба">💣</button>
+    <button id="detonate" aria-label="Дистанционно" hidden>📡</button>
+    <p id="waiting" role="status" hidden>Чакаме другия играч…</p>
+    <section id="dialog">
+      <div>
+        <h1 id="dialog-title"></h1>
+        <p id="dialog-text"></p>
+        <div id="dialog-choices" hidden></div>
+        <button id="dialog-button"></button>
+        <div id="dialog-title-menu" hidden>
+          <button id="dialog-tower" class="quiet">🗼 Безкрайната кула</button>
+          <button id="dialog-friend" class="quiet">👥 Играй с приятел</button>
+          <a href="./" class="quiet">🎮 Други игри</a>
+        </div>
+        <button id="dialog-quit" class="quiet" hidden></button>
+        <div id="lobby" hidden>
+          <div id="lobby-start">
+            <button id="lobby-host">Създай стая</button>
+            <p>или влез с код</p>
+            <form id="lobby-join">
+              <input id="lobby-input" aria-label="Код на стаята" placeholder="КОД" autocomplete="off" autocapitalize="characters" spellcheck="false" />
+              <button>Влез</button>
+            </form>
+          </div>
+          <div id="lobby-room" hidden>
+            <p>Кажи този код на приятеля си:</p>
+            <strong id="lobby-code"></strong>
+            <button id="lobby-share">Изпрати линк</button>
+          </div>
+          <div id="lobby-modes" hidden>
+            <button data-mode="story">🦊 Заедно през нивата</button>
+            <button data-mode="tower">🗼 Заедно в кулата</button>
+            <button data-mode="arena">⚔️ Един срещу друг</button>
+          </div>
+          <p id="lobby-status" role="status"></p>
+          <button id="lobby-back" class="quiet">Назад</button>
+        </div>
+        <p class="keys">Движение: стрелки или WASD · Бомба: интервал · Дистанционно: E или X · Пауза: P</p>
+      </div>
+    </section>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

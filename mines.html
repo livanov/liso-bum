@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="bg">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+    <meta name="theme-color" content="#20243a" />
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🚩</text></svg>" />
+    <title>Минички</title>
+  </head>
+  <body>
+    <header>
+      <span id="left"></span><span id="time"></span>
+      <button id="menu" aria-label="Меню">☰</button>
+      <button id="mute" aria-label="Звук">🔊</button>
+    </header>
+    <main><div id="field"></div></main>
+    <footer>
+      <button id="dig" aria-pressed="true">⛏️ Копай</button>
+      <button id="flag" aria-pressed="false">🚩 Флагче</button>
+    </footer>
+    <section id="dialog">
+      <div>
+        <h1 id="title"></h1>
+        <p id="text"></p>
+        <button id="again" hidden>Отначало</button>
+        <div id="levels"></div>
+        <a href="./">🎮 Други игри</a>
+      </div>
+    </section>
+    <script type="module" src="/src/mines/main.ts"></script>
+  </body>
+</html>

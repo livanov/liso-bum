@@ -40,6 +40,7 @@ header button { width: 40px; height: 40px; border-radius: 10px; background: #343
 #dialog button { padding: 12px 34px; border-radius: 14px; background: #f07f2e; color: #fff; font-size: 22px; }
 #dialog [hidden] { display: none; }
 #dialog .quiet { margin-top: 12px; background: #eceef6; color: #20243a; font-size: 18px; }
+#dialog a { padding: 12px 34px; border-radius: 14px; text-decoration: none; }
 #dialog-title-menu { display: grid; justify-items: center; }
 #lobby, #lobby-start, #lobby-room, #lobby-modes { display: grid; gap: 10px; justify-items: center; }
 #dialog #lobby p { margin: 0; }
@@ -159,6 +160,8 @@ header button { width: 40px; height: 40px; border-radius: 10px; background: #343
 @media (orientation: landscape) and (max-height: 480px) {
   #dialog > div { max-width: 680px; padding: 18px 22px; }
   #dialog-choices { grid-auto-flow: column; grid-auto-columns: 1fr; }
+  #dialog-title-menu { grid-auto-flow: column; gap: 8px; }
+  #dialog #dialog-title-menu .quiet { padding: 12px 14px; font-size: 16px; white-space: nowrap; }
   #dialog #dialog-choices button { grid-template: auto auto 1fr / 1fr; padding: 8px; font-size: 16px; text-align: center; }
   #dialog-choices i { grid-row: auto; }
 }
