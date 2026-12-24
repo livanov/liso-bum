@@ -1,4 +1,5 @@
 import { host, join, normalizeCode, type Link, type LinkError } from './net/link.ts';
+import { LINK_ERRORS } from './ui/linkErrors.ts';
 
 const TEST_MS = 10_000;
 const TICK_MS = 1000 / 60;
@@ -6,12 +7,6 @@ const TICK_MS = 1000 / 60;
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const status = $('status');
 const codeInput = $<HTMLInputElement>('code');
-
-const ERRORS: Record<LinkError, string> = {
-  'code-not-found': 'Няма стая с този код. Провери буквите и дали другото устройство още чака.',
-  'no-direct-path': 'Устройствата не успяха да се свържат директно. Провери дали са в една и съща Wi-Fi мрежа и дали не е мрежа за гости.',
-  'pairing-unavailable': 'Няма връзка със сървъра за свързване. Провери интернета и опитай пак.',
-};
 
 const ROUTES: Record<string, string> = {
   host: 'директно в домашната мрежа',
@@ -33,7 +28,7 @@ async function connect(connecting: Promise<Link>) {
     $('room').hidden = true;
     await measure(link);
   } catch (error) {
-    show(ERRORS[error as LinkError] ?? String(error), 'bad');
+    show(LINK_ERRORS[error as LinkError] ?? String(error), 'bad');
     $('again').hidden = false;
   }
 }

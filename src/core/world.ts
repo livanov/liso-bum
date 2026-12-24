@@ -16,6 +16,8 @@ const FLAME_TIME = 0.45;
 const DEATH_PAUSE = 1.1;
 const RESPAWN_GRACE = 2.5;
 const SHIELD_BREAK_GRACE = 1.5;
+export const REVIVE_TIME = 2;
+const REVIVE_REACH = 1.2;
 const HUNTER_SMELL = 7;
 const TOUCH_DISTANCE = 0.65;
 const BOSS_TOUCH_DISTANCE = 0.85;
@@ -36,7 +38,7 @@ export type Item = ItemKind | 'exit';
 export type Status = 'playing' | 'won' | 'lost';
 export type CurseKind = 'reverse' | 'drop' | 'frenzy';
 export type GameEvent = 'place' | 'explode' | 'pickup' | 'hurt' | 'enemyDown' | 'exitOpen' | 'won' | 'lost'
-  | 'kick' | 'teleport' | 'shieldBreak' | 'curse' | 'bossWarn' | 'bossStrike' | 'bossHit';
+  | 'kick' | 'teleport' | 'shieldBreak' | 'curse' | 'bossWarn' | 'bossStrike' | 'bossHit' | 'down' | 'revive';
 
 export interface PlayerInput { dir: Dir | null; bomb: boolean; detonate: boolean }
 export interface Player extends Loadout {
@@ -49,6 +51,8 @@ export interface Player extends Loadout {
   slide: Dir | null;
   /** The teleport the player stands on after using it; it works again once they step off. */
   usedTeleport: number | null;
+  /** Seconds a partner has already spent bringing this player back. */
+  revival: number;
 }
 export interface Enemy extends Walker { id: number; kind: EnemyKind }
 export interface Bomb {
@@ -83,7 +87,7 @@ export class World implements Arena {
     this.random = seededRandom(seed);
     this.players = loadouts.map((loadout, id) => ({
       ...loadout, id, ...SPAWNS[id], spawn: SPAWNS[id], facing: 'down', moving: false,
-      grace: RESPAWN_GRACE, dying: 0, curse: null, slide: null, usedTeleport: null,
+      grace: RESPAWN_GRACE, dying: 0, curse: null, slide: null, usedTeleport: null, revival: 0,
     }));
     const layout = buildLayout(level, loadouts, SPAWNS.slice(0, loadouts.length), this.random);
     this.tiles = layout.tiles;
@@ -153,10 +157,15 @@ export class World implements Arena {
   private updatePlayer(p: Player, input: PlayerInput) {
     if (p.dying > 0) {
       p.dying -= TICK;
-      if (p.dying <= 0 && p.lives > 0) this.respawn(p);
+      if (p.dying > 0) return;
+      if (p.lives > 0) this.respawn(p);
+      else {
+        Object.assign(p, cellOf(p));
+        if (this.players.length > 1) this.emit('down');
+      }
       return;
     }
-    if (p.lives === 0) return;
+    if (p.lives === 0) return this.awaitRevival(p);
     p.grace = Math.max(0, p.grace - TICK);
     const distance = (p.curse?.kind === 'frenzy' ? FRENZY_SPEED : p.speed) * TICK;
     const wanted = input.dir && p.curse?.kind === 'reverse' ? OPPOSITE[input.dir] : input.dir;
@@ -175,6 +184,15 @@ export class World implements Arena {
     if (input.detonate) for (const b of this.bombs) if (b.remote && b.owner === p.id) b.fuse = 0;
     this.sufferCurse(p);
     this.pickUp(p);
+  }
+
+  private awaitRevival(p: Player) {
+    const helped = this.targets.some((o) => within(o, p, REVIVE_REACH));
+    p.revival = helped ? p.revival + TICK : Math.max(0, p.revival - TICK);
+    if (p.revival < REVIVE_TIME) return;
+    Object.assign(p, { lives: 1, revival: 0, grace: RESPAWN_GRACE, slide: null, usedTeleport: null });
+    for (const b of this.bombs) if (overlaps(b, p)) b.passableFor.add(p.id);
+    this.emit('revive');
   }
 
   private respawn(p: Player) {

@@ -9,7 +9,7 @@
   </head>
   <body>
     <header>
-      <span id="level"></span><span id="lives"></span><span id="bombs"></span><span id="range"></span><span id="enemies"></span><span id="skills"></span>
+      <span id="level"></span><span id="lives"></span><span id="partner"></span><span id="bombs"></span><span id="range"></span><span id="enemies"></span><span id="skills"></span>
       <button id="pause" aria-label="Пауза">⏸</button>
       <button id="mute" aria-label="Звук">🔊</button>
     </header>
@@ -17,12 +17,31 @@
     <div id="stick-zone"><div id="stick"><i></i></div></div>
     <button id="bomb" aria-label="Бомба">💣</button>
     <button id="detonate" aria-label="Дистанционно" hidden>📡</button>
+    <p id="waiting" role="status" hidden>Чакаме другия играч…</p>
     <section id="dialog">
       <div>
         <h1 id="dialog-title"></h1>
         <p id="dialog-text"></p>
         <div id="dialog-choices" hidden></div>
         <button id="dialog-button"></button>
+        <button id="dialog-friend" class="quiet" hidden>👥 Играй с приятел</button>
+        <div id="lobby" hidden>
+          <div id="lobby-start">
+            <button id="lobby-host">Създай стая</button>
+            <p>или влез с код</p>
+            <form id="lobby-join">
+              <input id="lobby-input" aria-label="Код на стаята" placeholder="КОД" autocomplete="off" autocapitalize="characters" spellcheck="false" />
+              <button>Влез</button>
+            </form>
+          </div>
+          <div id="lobby-room" hidden>
+            <p>Кажи този код на приятеля си:</p>
+            <strong id="lobby-code"></strong>
+            <button id="lobby-share">Изпрати линк</button>
+          </div>
+          <p id="lobby-status" role="status"></p>
+          <button id="lobby-back" class="quiet">Назад</button>
+        </div>
         <p class="keys">Движение: стрелки или WASD · Бомба: интервал · Дистанционно: E или X · Пауза: P</p>
       </div>
     </section>

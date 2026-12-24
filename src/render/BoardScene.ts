@@ -1,6 +1,7 @@
 import * as Phaser from 'phaser';
 import { COLS, ROWS, TICK, VECTORS, cellAt, cellKey } from '../core/grid.ts';
 import type { Boss } from '../core/boss.ts';
+import { REVIVE_TIME } from '../core/world.ts';
 import type { GameEvent, Player, PlayerInput, World } from '../core/world.ts';
 import { CELL, createTextures } from './textures.ts';
 import type { View } from './view.ts';
@@ -10,7 +11,8 @@ export interface BoardHost {
   readonly floorTint: number;
   readonly running: boolean;
   readonly view: View;
-  readInputs(): PlayerInput[];
+  /** Null while another device's input for this tick is still on its way. */
+  readInputs(): PlayerInput[] | null;
   onEvents(events: GameEvent[]): void;
 }
 
@@ -22,6 +24,7 @@ const CURSE_TINT = 0xc9a0ff;
 const CURSE_FADES = 2.5;
 const BADGE_LIFT = 0.8;
 const PIP_GAP = 0.3;
+const REVIVE_PIPS = 4;
 const HERO_LIFT = CELL * 0.08;
 const MAX_FRAME = 0.1;
 
@@ -60,8 +63,13 @@ export class BoardScene extends Phaser.Scene {
   private advance(seconds: number) {
     this.accumulator += seconds;
     while (this.accumulator >= TICK && this.host.running) {
+      const inputs = this.host.readInputs();
+      if (!inputs) {
+        this.accumulator = TICK;
+        return;
+      }
       this.accumulator -= TICK;
-      const events = this.host.world.step(this.host.readInputs());
+      const events = this.host.world.step(inputs);
       if (events.includes('explode') || events.includes('bossStrike')) this.cameras.main.shake(120, 0.004);
       if (events.length) this.host.onEvents(events);
     }
@@ -122,8 +130,11 @@ export class BoardScene extends Phaser.Scene {
     }
     if (world.boss) this.drawBoss(world.boss, time);
     for (const p of world.players) {
-      if (p.lives === 0 && p.dying <= 0) continue;
-      const hero = show(`hero${p.id}`, 'hero', p.x, p.y, DEPTH.actor);
+      if (p.lives === 0 && p.dying <= 0) {
+        if (world.players.length > 1) this.drawDowned(p, time);
+        continue;
+      }
+      const hero = show(`hero${p.id}`, `hero${p.id}`, p.x, p.y, DEPTH.actor);
       hero.y -= HERO_LIFT;
       const dying = p.dying > 0;
       hero.setAngle(dying ? p.dying * 720 : p.moving ? Math.sin(time * 16) * 6 : 0);
@@ -136,6 +147,17 @@ export class BoardScene extends Phaser.Scene {
     for (const id of this.stale) {
       this.sprites.get(id)!.destroy();
       this.sprites.delete(id);
+    }
+  }
+
+  private drawDowned(p: Player, time: number) {
+    const hero = this.show(`hero${p.id}`, `hero${p.id}`, p.x, p.y, DEPTH.item);
+    hero.setAngle(90).setScale(0.9).setAlpha(0.6 + Math.sin(time * 5) * 0.2).setTint(0xb8bcd0).setFlipX(false);
+    for (let i = 0; i < REVIVE_PIPS; i++) {
+      const done = p.revival >= (REVIVE_TIME * (i + 1)) / REVIVE_PIPS;
+      const pip = this.show(`revive${p.id}-${i}`, done ? 'pip-revived' : 'pip-empty', p.x, p.y, DEPTH.badge);
+      this.placeAbove(pip, 0.6);
+      pip.x += (i - (REVIVE_PIPS - 1) / 2) * PIP_GAP * CELL;
     }
   }
 

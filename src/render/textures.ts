@@ -42,6 +42,17 @@ const exit = (open: boolean): Paint => (g) => {
   else g.fillStyle(0xf2c14e).fillCircle(41, 38, 3);
 };
 
+const hero = (fur: number, shirt: number): Paint => (g) => {
+  g.fillStyle(0x000000, 0.2).fillEllipse(32, 59, 36, 8);
+  g.fillStyle(fur).fillTriangle(10, 26, 14, 2, 32, 16).fillTriangle(54, 26, 50, 2, 32, 16);
+  g.fillStyle(0x3a2230).fillTriangle(15, 18, 17, 8, 25, 15).fillTriangle(49, 18, 47, 8, 39, 15);
+  g.fillStyle(shirt).fillRoundedRect(19, 42, 26, 17, 8);
+  g.fillStyle(fur).fillCircle(32, 29, 21);
+  g.fillStyle(0xfff4e6).fillEllipse(32, 39, 26, 16);
+  eyes(g, 28, 9, 6);
+  g.fillStyle(0x3a2230).fillCircle(32, 38, 3.5);
+};
+
 const PAINTS: Record<string, Paint> = {
   floor: (g) => {
     g.fillStyle(0xffffff).fillRect(0, 0, 64, 64);
@@ -70,16 +81,8 @@ const PAINTS: Record<string, Paint> = {
     g.fillStyle(0x25253a).fillCircle(32, 36, 21);
     g.fillStyle(0x6a6a8c).fillCircle(25, 28, 6);
   },
-  hero: (g) => {
-    g.fillStyle(0x000000, 0.2).fillEllipse(32, 59, 36, 8);
-    g.fillStyle(0xf07f2e).fillTriangle(10, 26, 14, 2, 32, 16).fillTriangle(54, 26, 50, 2, 32, 16);
-    g.fillStyle(0x3a2230).fillTriangle(15, 18, 17, 8, 25, 15).fillTriangle(49, 18, 47, 8, 39, 15);
-    g.fillStyle(0x2f7fd6).fillRoundedRect(19, 42, 26, 17, 8);
-    g.fillStyle(0xf07f2e).fillCircle(32, 29, 21);
-    g.fillStyle(0xfff4e6).fillEllipse(32, 39, 26, 16);
-    eyes(g, 28, 9, 6);
-    g.fillStyle(0x3a2230).fillCircle(32, 38, 3.5);
-  },
+  hero0: hero(0xf07f2e, 0x2f7fd6),
+  hero1: hero(0x4fa3e8, 0xe0503a),
   slime: (g) => {
     g.fillStyle(0x000000, 0.2).fillEllipse(32, 57, 46, 10);
     g.fillStyle(0x7b3fc4).fillRoundedRect(9, 18, 46, 39, { tl: 23, tr: 23, bl: 9, br: 9 });
@@ -205,6 +208,7 @@ const PAINTS: Record<string, Paint> = {
     g.fillStyle(0xffffff).fillCircle(10, 31, 3).fillCircle(32, 23, 3).fillCircle(54, 31, 3);
   },
   'pip-full': pip(0xff4d5e),
+  'pip-revived': pip(0x5fd97a),
   'pip-empty': pip(0x5b6078),
   'exit-closed': exit(false),
   'exit-open': exit(true),

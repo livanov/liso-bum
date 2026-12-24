@@ -18,6 +18,7 @@ export class Controls {
 
   constructor(stickZone: HTMLElement, bombButton: HTMLElement, detonateButton: HTMLElement) {
     window.addEventListener('keydown', (e) => {
+      if (e.target instanceof HTMLInputElement) return;
       const dir = KEY_DIRS[e.code];
       if (dir) {
         e.preventDefault();

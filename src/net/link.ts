@@ -5,6 +5,7 @@ const ID_PREFIX = 'liso-bum-';
 const ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const CODE_LENGTH = 4;
 const CONNECT_TIMEOUT_MS = 15_000;
+const RECONNECT_MS = 1000;
 
 // STUN only: PeerJS's default list has a relay, which would hide that the devices cannot reach each other.
 const PEER_OPTIONS = { config: { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] } };
@@ -35,12 +36,20 @@ export function host(onCode: (code: string) => void): Promise<Link> {
     const code = randomCode();
     const peer = new Peer(ID_PREFIX + code, PEER_OPTIONS);
     let taken = false;
-    peer.on('open', () => onCode(code));
+    let listed = false;
+    peer.on('open', () => {
+      listed = true;
+      onCode(code);
+    });
+    // Phones drop the pairing server while the player is in another app, sending the code to a friend.
+    peer.on('disconnected', () => {
+      setTimeout(() => { if (!taken && peer.disconnected && !peer.destroyed) peer.reconnect(); }, RECONNECT_MS);
+    });
     peer.on('error', (error) => {
       if (error.type === 'unavailable-id') {
         peer.destroy();
         host(onCode).then(resolve, reject);
-      } else if (!taken) {
+      } else if (!taken && !(listed && error.type === 'network')) {
         peer.destroy();
         reject(toLinkError(error));
       }
@@ -60,7 +69,10 @@ export function join(code: string): Promise<Link> {
   return new Promise((resolve, reject) => {
     const peer = new Peer(PEER_OPTIONS);
     let reachedServer = false;
+    let settled = false;
     const fail = (error: LinkError) => {
+      if (settled) return;
+      settled = true;
       clearTimeout(timer);
       peer.destroy();
       reject(error);
@@ -71,6 +83,8 @@ export function join(code: string): Promise<Link> {
       reachedServer = true;
       const connection = peer.connect(ID_PREFIX + code, { serialization: 'json', reliable: true });
       connection.on('open', () => {
+        if (settled) return;
+        settled = true;
         clearTimeout(timer);
         resolve(asLink(peer, connection));
       });
