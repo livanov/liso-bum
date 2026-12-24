@@ -4,8 +4,9 @@ const ID_PREFIX = 'liso-bum-';
 // No 0/O, 1/I/L: the code is read aloud and typed on another device.
 const ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const CODE_LENGTH = 4;
-const CONNECT_TIMEOUT_MS = 15_000;
+const CONNECT_TIMEOUT_MS = 25_000;
 const RECONNECT_MS = 1000;
+const RETRY_MS = 1500;
 
 // STUN only: PeerJS's default list has a relay, which would hide that the devices cannot reach each other.
 const PEER_OPTIONS = { config: { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] } };
@@ -45,14 +46,18 @@ export function host(onCode: (code: string) => void): Promise<Link> {
     peer.on('disconnected', () => {
       setTimeout(() => { if (!taken && peer.disconnected && !peer.destroyed) peer.reconnect(); }, RECONNECT_MS);
     });
+    // A phone that slept may still believe in a connection that the server has long forgotten.
+    const relist = () => {
+      if (taken || peer.destroyed) document.removeEventListener('visibilitychange', relist);
+      else if (!document.hidden && listed && !peer.disconnected) peer.disconnect();
+    };
+    document.addEventListener('visibilitychange', relist);
     peer.on('error', (error) => {
-      if (error.type === 'unavailable-id') {
-        peer.destroy();
-        host(onCode).then(resolve, reject);
-      } else if (!taken && !(listed && error.type === 'network')) {
-        peer.destroy();
-        reject(toLinkError(error));
-      }
+      // The friend already has this code, so a listed room keeps it and only lists itself again.
+      if (listed) return;
+      peer.destroy();
+      if (error.type === 'unavailable-id') host(onCode).then(resolve, reject);
+      else reject(toLinkError(error));
     });
     peer.on('connection', (connection) => {
       if (taken) return connection.close();
@@ -77,10 +82,18 @@ export function join(code: string): Promise<Link> {
       peer.destroy();
       reject(error);
     };
-    const timer = setTimeout(() => fail(reachedServer ? 'no-direct-path' : 'pairing-unavailable'), CONNECT_TIMEOUT_MS);
-    peer.on('error', (error) => fail(toLinkError(error)));
-    peer.on('open', () => {
-      reachedServer = true;
+    let problem: LinkError = 'no-direct-path';
+    const timer = setTimeout(() => fail(reachedServer ? problem : 'pairing-unavailable'), CONNECT_TIMEOUT_MS);
+    const retry = (reason: LinkError) => {
+      problem = reason;
+      setTimeout(() => { if (!settled && !peer.disconnected) attempt(); }, RETRY_MS);
+    };
+    peer.on('error', (error) => {
+      const reason = toLinkError(error);
+      if (reason === 'code-not-found') retry(reason);
+      else fail(reason);
+    });
+    const attempt = () => {
       const connection = peer.connect(ID_PREFIX + code, { serialization: 'json', reliable: true });
       connection.on('open', () => {
         if (settled) return;
@@ -88,7 +101,11 @@ export function join(code: string): Promise<Link> {
         clearTimeout(timer);
         resolve(asLink(peer, connection));
       });
-      connection.on('error', () => fail('no-direct-path'));
+      connection.on('error', () => retry('no-direct-path'));
+    };
+    peer.on('open', () => {
+      reachedServer = true;
+      attempt();
     });
   });
 }

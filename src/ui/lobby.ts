@@ -58,7 +58,7 @@ export class Lobby {
   }
 
   async join(code: string) {
-    this.say('Свързваме се…');
+    this.say('Свързваме се… може да отнеме до 25 секунди.');
     await this.connect(1, (net) => net.join(code));
   }
 
@@ -79,6 +79,8 @@ export class Lobby {
       this.say('Свързани!');
       this.onLink(link, player);
     } catch (error) {
+      // An old invitation must not come back on the next reload.
+      history.replaceState(null, '', location.pathname + location.search);
       this.open();
       this.say(LINK_ERRORS[error as LinkError] ?? 'Нещо се обърка. Опитай пак.', true);
     }
