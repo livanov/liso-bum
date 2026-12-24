@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="bg">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+    <meta name="theme-color" content="#20243a" />
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🦊</text></svg>" />
+    <title>Лисо Бум</title>
+  </head>
+  <body>
+    <header>
+      <span id="level"></span><span id="lives"></span><span id="bombs"></span><span id="range"></span><span id="enemies"></span>
+      <button id="pause" aria-label="Пауза">⏸</button>
+      <button id="mute" aria-label="Звук">🔊</button>
+    </header>
+    <main id="board"></main>
+    <div id="pad" data-dir=""><i class="up">▲</i><i class="left">◀</i><i class="right">▶</i><i class="down">▼</i></div>
+    <button id="bomb" aria-label="Бомба">💣</button>
+    <section id="dialog">
+      <div>
+        <h1 id="dialog-title"></h1>
+        <p id="dialog-text"></p>
+        <button id="dialog-button"></button>
+        <p class="keys">Движение: стрелки или WASD · Бомба: интервал · Пауза: P</p>
+      </div>
+    </section>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
