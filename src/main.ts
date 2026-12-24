@@ -3,7 +3,7 @@ import './style.css';
 import { LEVELS } from './core/levels.ts';
 import { STARTING_LOADOUT, applyUpgrade, offerUpgrades } from './core/upgrades.ts';
 import type { Loadout, UpgradeKind } from './core/upgrades.ts';
-import { World } from './core/world.ts';
+import { World, shareLives } from './core/world.ts';
 import type { GameEvent } from './core/world.ts';
 import { Coop } from './net/coop.ts';
 import type { Round } from './net/coop.ts';
@@ -156,7 +156,7 @@ class Game implements BoardHost {
   private introduceLevel() {
     const { name, hint } = LEVELS[this.round.level];
     const together = this.coop && this.round.level === 0
-      ? `Ти си ${HERO_NAMES[this.me]} Лисо. Ако приятелят ти падне, застани до него за 2 секунди. ` : '';
+      ? `Ти си ${HERO_NAMES[this.me]} Лисо. Ако приятелят ти падне, застани до него 2 секунди и ще му дадеш един от твоите животи. ` : '';
     this.showDialog(`Ниво ${this.round.level + 1}: ${name}`, together + hint, 'Напред', () => this.resume());
   }
 
@@ -167,10 +167,9 @@ class Game implements BoardHost {
     if (this.againAsked) this.playAgain();
   }
 
-  /** A fallen player joins the next level on their last life, so that a partner's win counts for both. */
   private carried(player: number): Loadout {
-    const { bombs, range, speed, shield, kick, remote, lives } = this.world.players[player];
-    return { bombs, range, speed, shield, kick, remote, lives: Math.max(1, lives) };
+    const { bombs, range, speed, shield, kick, remote } = this.world.players[player];
+    return { bombs, range, speed, shield, kick, remote, lives: shareLives(this.world.players.map((p) => p.lives))[player] };
   }
 
   private offers(player: number) {

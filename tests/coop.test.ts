@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { cellKey } from '../src/core/grid.ts';
 import { LEVELS } from '../src/core/levels.ts';
 import { STARTING_LOADOUT } from '../src/core/upgrades.ts';
-import { World } from '../src/core/world.ts';
+import { World, shareLives } from '../src/core/world.ts';
 import type { PlayerInput } from '../src/core/world.ts';
 import { checksum } from '../src/net/coop.ts';
 import { Lockstep } from '../src/net/lockstep.ts';
@@ -25,7 +25,7 @@ test('standing next to a fallen partner for two seconds brings them back with on
   Object.assign(helper, { x: 10, y: 9 });
   assert.ok(!run(world, 1.9).includes('revive'), 'revived too early');
   assert.ok(run(world, 0.2).includes('revive'));
-  assert.equal(fallen.lives, 1);
+  assert.deepEqual([helper.lives, fallen.lives], [2, 1]);
   assert.ok(fallen.grace > 0);
 });
 
@@ -37,6 +37,20 @@ test('a revived hero is not trapped by a bomb lying on them', () => {
   assert.equal(brokenRule(world), null);
   run(world, 1, press({}), press({ dir: 'up' }));
   assert.ok(fallen.y < 9, `stayed at ${fallen.y}`);
+});
+
+test('a partner on the last life has none to give', () => {
+  const { world, helper, fallen } = downSecondPlayer();
+  Object.assign(helper, { x: 10, y: 9, lives: 1 });
+  assert.ok(!run(world, 4).includes('revive'));
+  assert.deepEqual([helper.lives, fallen.lives, fallen.revival], [1, 0, 0]);
+});
+
+test('between levels a fallen player also takes a life from the partner', () => {
+  assert.deepEqual(shareLives([3, 0]), [2, 1]);
+  assert.deepEqual(shareLives([0, 5]), [1, 4]);
+  assert.deepEqual(shareLives([1, 0]), [1, 1]);
+  assert.deepEqual(shareLives([2, 3]), [2, 3]);
 });
 
 for (const latency of [0, 2, 9]) {

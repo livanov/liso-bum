@@ -131,7 +131,7 @@ export class BoardScene extends Phaser.Scene {
     if (world.boss) this.drawBoss(world.boss, time);
     for (const p of world.players) {
       if (p.lives === 0 && p.dying <= 0) {
-        if (world.players.length > 1) this.drawDowned(p, time);
+        if (world.players.length > 1) this.drawDowned(p, world.targets.some((o) => o.lives > 1), time);
         continue;
       }
       const hero = show(`hero${p.id}`, `hero${p.id}`, p.x, p.y, DEPTH.actor);
@@ -150,9 +150,10 @@ export class BoardScene extends Phaser.Scene {
     }
   }
 
-  private drawDowned(p: Player, time: number) {
+  private drawDowned(p: Player, canBeHelped: boolean, time: number) {
     const hero = this.show(`hero${p.id}`, `hero${p.id}`, p.x, p.y, DEPTH.item);
     hero.setAngle(90).setScale(0.9).setAlpha(0.6 + Math.sin(time * 5) * 0.2).setTint(0xb8bcd0).setFlipX(false);
+    if (!canBeHelped) return;
     for (let i = 0; i < REVIVE_PIPS; i++) {
       const done = p.revival >= (REVIVE_TIME * (i + 1)) / REVIVE_PIPS;
       const pip = this.show(`revive${p.id}-${i}`, done ? 'pip-revived' : 'pip-empty', p.x, p.y, DEPTH.badge);

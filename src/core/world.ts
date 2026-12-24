@@ -64,6 +64,18 @@ export interface Bomb {
   lag: number;
 }
 
+/** A player with none left gets one from the partner, or a free one when the partner has none to spare. */
+export function shareLives(lives: number[]): number[] {
+  const shared = [...lives];
+  shared.forEach((own, i) => {
+    if (own > 0) return;
+    const donor = shared.findIndex((l) => l > 1);
+    if (donor >= 0) shared[donor]--;
+    shared[i] = 1;
+  });
+  return shared;
+}
+
 const IDLE: PlayerInput = { dir: null, bomb: false, detonate: false };
 
 /** Free of rendering, clocks and Math.random so that two devices can later replay the same inputs. */
@@ -218,9 +230,10 @@ export class World implements Arena {
   }
 
   private awaitRevival(p: Player) {
-    const helped = this.targets.some((o) => within(o, p, REVIVE_REACH));
-    p.revival = helped ? p.revival + TICK : Math.max(0, p.revival - TICK);
-    if (p.revival < REVIVE_TIME) return;
+    const donor = this.targets.find((o) => o.lives > 1 && within(o, p, REVIVE_REACH));
+    p.revival = donor ? p.revival + TICK : Math.max(0, p.revival - TICK);
+    if (!donor || p.revival < REVIVE_TIME) return;
+    donor.lives--;
     Object.assign(p, { lives: 1, revival: 0, grace: RESPAWN_GRACE, slide: null, usedTeleport: null });
     for (const b of this.bombs) if (overlaps(b, p)) b.passableFor.add(p.id);
     this.emit('revive');
