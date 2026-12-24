@@ -5,5 +5,5 @@ export default defineConfig({
   base: './',
   // Vite rejects unknown host names; Tailscale proxies arrive under *.ts.net.
   server: { allowedHosts: ['.ts.net'] },
-  build: { chunkSizeWarningLimit: 2000 },
+  build: { chunkSizeWarningLimit: 2000, rolldownOptions: { input: ['index.html', 'connect.html'] } },
 });

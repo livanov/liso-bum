@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="bg">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#20243a" />
+    <meta name="robots" content="noindex" />
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🦊</text></svg>" />
+    <title>Лисо Бум: тест на връзката</title>
+    <style>
+      * { box-sizing: border-box; margin: 0; }
+      body { min-height: 100dvh; display: grid; place-items: center; padding: 20px; background: #20243a; color: #20243a; font: 600 18px/1.4 system-ui, sans-serif; }
+      main { width: 100%; max-width: 420px; padding: 26px; border-radius: 20px; background: #fff; text-align: center; display: grid; gap: 16px; }
+      [hidden] { display: none !important; }
+      h1 { font-size: 26px; line-height: 1.2; }
+      button { font: inherit; font-size: 20px; padding: 12px 24px; border: 0; border-radius: 14px; background: #f07f2e; color: #fff; cursor: pointer; }
+      #start, form { display: grid; gap: 12px; }
+      input { font: inherit; font-size: 28px; letter-spacing: 8px; text-align: center; text-transform: uppercase; padding: 10px; width: 100%; border: 3px solid #d5d8e6; border-radius: 14px; }
+      #room-code { font-size: 56px; letter-spacing: 10px; line-height: 1.1; }
+      #status[data-tone='good'] { color: #1d7a3c; }
+      #status[data-tone='bad'] { color: #b8321a; }
+      dl { display: grid; grid-template-columns: 1fr auto; gap: 6px 14px; text-align: left; font-size: 16px; }
+      dt { font-weight: 400; }
+      dl:empty { display: none; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Тест на връзката</h1>
+      <div id="start">
+        <button id="host">Създай стая</button>
+        <p>или</p>
+        <form id="join">
+          <input id="code" aria-label="Код на стаята" placeholder="КОД" autocomplete="off" autocapitalize="characters" spellcheck="false" />
+          <button>Влез с код</button>
+        </form>
+      </div>
+      <div id="room" hidden>
+        <p>Напиши този код на другото устройство:</p>
+        <p id="room-code"></p>
+      </div>
+      <p id="status" role="status"></p>
+      <dl id="results"></dl>
+      <button id="again" hidden>Отначало</button>
+    </main>
+    <script type="module" src="/src/connect.ts"></script>
+  </body>
+</html>
