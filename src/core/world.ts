@@ -1,6 +1,6 @@
 import { BOSS_CELL, buildLayout } from './layout.ts';
 import { createBoss, hurtBoss, updateBoss } from './boss.ts';
-import type { Arena, Boss } from './boss.ts';
+import type { Arena, Avoidance, Boss } from './boss.ts';
 import {
   COLS, DIRS, EPS, OPPOSITE, ROWS, TICK, VECTORS, cellAt, cellKey, cellOf, manhattan, neighbour, overlaps, pick, seededRandom,
   walk, within,
@@ -30,6 +30,8 @@ const CURSE_TIME = 10;
 const CURSE_DROP_EVERY = 1.2;
 const FRENZY_SPEED = 7;
 const MINION_DISTANCE = 4;
+const AMBUSH_SIZE = 3;
+const MOST_ENEMIES = 10;
 const ENEMY_SPEED: Record<EnemyKind, number> = { slime: 1.3, hunter: 1.9, ghost: 1.4 };
 const CURSES: CurseKind[] = ['reverse', 'drop', 'frenzy'];
 const SPAWNS: Cell[] = [{ x: 1, y: 1 }, { x: COLS - 2, y: ROWS - 2 }];
@@ -38,7 +40,7 @@ export type Item = ItemKind | 'exit';
 export type Status = 'playing' | 'won' | 'lost';
 export type CurseKind = 'reverse' | 'drop' | 'frenzy';
 export type GameEvent = 'place' | 'explode' | 'pickup' | 'hurt' | 'enemyDown' | 'exitOpen' | 'won' | 'lost'
-  | 'kick' | 'teleport' | 'shieldBreak' | 'curse' | 'bossWarn' | 'bossStrike' | 'bossHit' | 'down' | 'revive';
+  | 'kick' | 'teleport' | 'shieldBreak' | 'curse' | 'bossWarn' | 'bossStrike' | 'bossHit' | 'down' | 'revive' | 'ambush';
 
 export interface PlayerInput { dir: Dir | null; bomb: boolean; detonate: boolean }
 export interface Player extends Loadout {
@@ -80,6 +82,8 @@ export class World implements Arena {
   bombs: Bomb[] = [];
   status: Status = 'playing';
   private readonly hidden: Map<number, Item>;
+  private readonly ambushers: EnemyKind[];
+  private doorHit = false;
   private events: GameEvent[] = [];
   private nextId = 1;
 
@@ -95,6 +99,7 @@ export class World implements Arena {
     this.teleports = layout.teleports;
     this.hidden = layout.hidden;
     this.enemies = layout.enemies.map(({ kind, cell }) => ({ id: this.nextId++, kind, ...cell, dir: null, target: cell }));
+    this.ambushers = level.enemies.length > 0 ? level.enemies : ['slime'];
     this.boss = level.boss ? createBoss(level.boss, BOSS_CELL) : null;
   }
 
@@ -108,7 +113,9 @@ export class World implements Arena {
     if (this.status !== 'playing') return this.events;
     this.updateFlames();
     this.players.forEach((p, i) => this.updatePlayer(p, inputs[i] ?? IDLE));
-    this.enemies.forEach((e) => walk(e, ENEMY_SPEED[e.kind] * TICK, () => this.chooseDir(e)));
+    for (const e of this.enemies) {
+      if (this.avoidBomb(e) !== 'stuck') walk(e, ENEMY_SPEED[e.kind] * TICK, () => this.chooseDir(e));
+    }
     if (this.boss) updateBoss(this.boss, this);
     this.updateBombs();
     this.resolveHits();
@@ -121,6 +128,29 @@ export class World implements Arena {
   canEnter({ x, y }: Cell, throughCrates: boolean) {
     const tile = this.tileAt(x, y);
     return (tile === 'floor' || (throughCrates && tile === 'crate')) && !this.bombAt(x, y);
+  }
+
+  /** Turns a walker back when a bomb has landed in the cell it was already heading for. */
+  avoidBomb(w: Walker): Avoidance {
+    if (!w.dir || !this.bombAt(w.target.x, w.target.y) || manhattan(w, w.target) < EPS) return 'clear';
+    const back = OPPOSITE[w.dir];
+    const retreat = neighbour(w.target, back);
+    if (this.bombAt(retreat.x, retreat.y)) return 'stuck';
+    w.dir = back;
+    w.target = retreat;
+    return 'turned';
+  }
+
+  /** Blowing up the uncovered door lets out more enemies, once its flames die down. */
+  private springAmbush(key: number) {
+    this.doorHit = false;
+    const count = Math.min(AMBUSH_SIZE, MOST_ENEMIES - this.enemies.length);
+    if (count <= 0) return;
+    const cell = cellAt(key);
+    for (let i = 0; i < count; i++) {
+      this.enemies.push({ id: this.nextId++, kind: pick(this.ambushers, this.random), ...cell, dir: null, target: cell });
+    }
+    this.emit('ambush');
   }
 
   spawnEnemy(kind: EnemyKind) {
@@ -147,6 +177,7 @@ export class World implements Arena {
     for (const [key, left] of this.flames) {
       if (left > TICK) { this.flames.set(key, left - TICK); continue; }
       this.flames.delete(key);
+      if (this.doorHit && this.items.get(key) === 'exit') this.springAmbush(key);
       if (this.tiles[key] !== 'burning') continue;
       this.tiles[key] = 'floor';
       const item = this.hidden.get(key);
@@ -396,7 +427,8 @@ export class World implements Arena {
       this.flames.set(key, FLAME_TIME);
       if (tile === 'crate') this.tiles[key] = 'burning';
       if (tile === 'crate' || tile === 'burning') return false;
-      if (this.items.has(key) && this.items.get(key) !== 'exit') this.items.delete(key);
+      if (this.items.get(key) === 'exit') this.doorHit = true;
+      else this.items.delete(key);
       const chained = this.bombAt(x, y);
       if (chained && !exploded.has(chained)) { exploded.add(chained); queue.push(chained); }
       return true;

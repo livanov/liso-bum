@@ -11,7 +11,7 @@ export const STARTING_LOADOUT: Loadout = {
   bombs: 1, range: 2, speed: 3.2, lives: 3, shield: false, kick: false, remote: false,
 };
 
-const LIMITS = { bombs: 6, range: 6, speed: 5, lives: 5 };
+const LIMITS = { bombs: 6, range: 6, speed: 5, lives: 9 };
 const OFFER_SIZE = 3;
 // A skill is offered only once the level that introduces it is behind the player.
 const OFFERED_AFTER_LEVEL: Record<UpgradeKind, number> = {

@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { cellKey } from '../src/core/grid.ts';
+import { cellKey, manhattan, overlaps } from '../src/core/grid.ts';
 import { LEVELS } from '../src/core/levels.ts';
 import { STARTING_LOADOUT } from '../src/core/upgrades.ts';
 import { World } from '../src/core/world.ts';
 import type { CurseKind, PlayerInput } from '../src/core/world.ts';
-import { DIR_LIST, brokenRule, emptyWorld, noise, press, run } from './helpers.ts';
+import { DIR_LIST, addBomb, brokenRule, emptyWorld, noise, press, run } from './helpers.ts';
 
 const SPEEDS = [3.2, 3.7, 4.2, 4.7, 5];
 const CURSES: (CurseKind | null)[] = [null, 'reverse', 'drop', 'frenzy'];
@@ -32,12 +32,23 @@ for (const speed of SPEEDS) {
           const kind = CURSES[(seed + tick / 450) % CURSES.length];
           for (const p of world.players) p.curse = kind && { kind, left: 10, dropIn: 0 };
         }
+        const walkers = [...world.enemies, ...(world.boss ? [world.boss] : [])].map((w) => ({ w, x: w.x, y: w.y }));
+        const bombs = world.bombs.map((bomb) => ({ bomb, x: bomb.x, y: bomb.y }));
         world.step(players.map((p) => p())).forEach((e) => seen.add(e));
+        for (const { w, x, y } of walkers) {
+          if (Math.abs(w.x - x) + Math.abs(w.y - y) > 0.5) continue;
+          for (const b of bombs) {
+            // A bomb kicked away during this very tick is no longer there.
+            if (b.bomb.x !== b.x || b.bomb.y !== b.y) continue;
+            const closer = manhattan(w, b) < manhattan({ x, y }, b) - 1e-9;
+            assert.ok(!(overlaps(w, b) && closer), `seed ${seed}, tick ${tick}: ${w.kind} walks onto a bomb`);
+          }
+        }
         const broken = brokenRule(world);
         assert.equal(broken, null, `seed ${seed}, tick ${tick}: ${broken}`);
       }
     }
-    for (const event of ['kick', 'teleport', 'bossStrike', 'shieldBreak', 'hurt'] as const) {
+    for (const event of ['kick', 'teleport', 'bossStrike', 'shieldBreak', 'hurt', 'ambush'] as const) {
       assert.ok(seen.has(event), `the fuzz never reached "${event}"`);
     }
   });
@@ -96,4 +107,38 @@ test('the level is lost only when every player is out of lives', () => {
   world.flames.set(cellKey(11, 9), 0.3);
   run(world, 3);
   assert.equal(world.status, 'lost');
+});
+
+test('an enemy turns back from a bomb dropped in the cell it is entering', () => {
+  const world = emptyWorld();
+  world.enemies = [{ id: 1, kind: 'slime', x: 5.4, y: 1, dir: 'right', target: { x: 6, y: 1 } }];
+  addBomb(world, { x: 6, y: 1 }, { fuse: 60 });
+  let furthest = 0;
+  for (let i = 0; i < 600; i++) {
+    world.step([]);
+    furthest = Math.max(furthest, world.enemies[0].y === 1 && world.enemies[0].x < 6 ? world.enemies[0].x : 0);
+  }
+  assert.ok(furthest <= 5.4, `reached ${furthest}`);
+});
+
+test('blowing up the uncovered door lets enemies out after the flames, and closes it', () => {
+  const world = emptyWorld();
+  world.items.set(cellKey(7, 1), 'exit');
+  addBomb(world, { x: 7, y: 1 }, { fuse: 0.1 });
+  assert.equal(run(world, 0.3).includes('ambush'), false);
+  assert.ok(run(world, 0.4).includes('ambush'));
+  assert.equal(world.enemies.length, 3);
+  assert.equal(world.items.get(cellKey(7, 1)), 'exit');
+  assert.equal(world.exitOpen, false);
+});
+
+test('the blast that uncovers the door does not let enemies out', () => {
+  const world = emptyWorld();
+  const hidden = (world as unknown as { hidden: Map<number, string> }).hidden;
+  world.tiles[cellKey(7, 1)] = 'crate';
+  hidden.set(cellKey(7, 1), 'exit');
+  addBomb(world, { x: 6, y: 1 }, { fuse: 0.1 });
+  run(world, 1);
+  assert.equal(world.items.get(cellKey(7, 1)), 'exit');
+  assert.equal(world.enemies.length, 0);
 });

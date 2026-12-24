@@ -134,6 +134,11 @@ const PAINTS: Record<string, Paint> = {
     g.fillStyle(0xff4d4d).fillCircle(32, 31, 6);
     g.fillStyle(0xffffff).fillCircle(28, 43, 2).fillCircle(36, 43, 2);
   },
+  'item-life': (g) => {
+    badge(0xffd3dc)(g);
+    g.fillStyle(0xe8364f).fillCircle(26, 28, 8).fillCircle(38, 28, 8).fillTriangle(19, 32, 45, 32, 32, 46);
+    g.fillStyle(0xffffff, 0.7).fillCircle(24, 26, 2.5);
+  },
   'item-skull': (g) => {
     g.fillStyle(0x000000, 0.2).fillRoundedRect(9, 12, 46, 46, 12);
     g.fillStyle(0x4b2a78).fillRoundedRect(9, 8, 46, 46, 12);

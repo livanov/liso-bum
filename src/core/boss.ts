@@ -12,6 +12,8 @@ export interface Boss extends Walker {
   aim: number[];
 }
 
+export type Avoidance = 'clear' | 'turned' | 'stuck';
+
 /** What a boss may know about and do to the world it lives in. */
 export interface Arena {
   readonly random: Random;
@@ -20,6 +22,7 @@ export interface Arena {
   tileAt(x: number, y: number): Tile;
   canEnter(cell: Cell, throughCrates: boolean): boolean;
   spawnEnemy(kind: EnemyKind): void;
+  avoidBomb(w: Walker): Avoidance;
   emit(event: 'bossWarn' | 'bossStrike'): void;
 }
 
@@ -61,6 +64,7 @@ export function updateBoss(b: Boss, arena: Arena) {
   b.timer -= TICK;
   switch (b.mood) {
     case 'roam': {
+      if (arena.avoidBomb(b) === 'stuck') return;
       walk(b, traits.speed * TICK, () => (b.timer > 0 ? chooseStep(b, arena, DIRS.filter(canGo)) : null));
       if (b.timer <= 0 && b.dir === null) startWarning(b, arena, DIRS.filter(canGo));
       return;
@@ -71,6 +75,7 @@ export function updateBoss(b: Boss, arena: Arena) {
       return;
     }
     case 'dash': {
+      if (arena.avoidBomb(b) !== 'clear') return rest(b);
       walk(b, DASH_SPEED * TICK, () => (b.dir && canGo(b.dir) ? b.dir : null));
       if (b.dir === null) rest(b);
       return;

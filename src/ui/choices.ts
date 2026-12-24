@@ -4,7 +4,7 @@ const CARDS: Record<UpgradeKind, { icon: string; name: string; text: string }> =
   bomb: { icon: '💣', name: 'Още една бомба', text: 'Слагаш повече наведнъж' },
   range: { icon: '🔥', name: 'По-силен взрив', text: 'Пламъкът стига по-далеч' },
   speed: { icon: '⚡', name: 'Бързи лапи', text: 'Лисо тича по-бързо' },
-  life: { icon: '❤️', name: 'Още един живот', text: 'За всяко ниво оттук нататък' },
+  life: { icon: '❤️', name: 'Още един живот', text: 'Пазиш го за следващите нива' },
   shield: { icon: '🛡️', name: 'Щит', text: 'Спира един удар' },
   kick: { icon: '👢', name: 'Ритник', text: 'Върви срещу бомба и я ритни' },
   remote: { icon: '📡', name: 'Дистанционно', text: 'Бомбите гърмят, когато кажеш' },

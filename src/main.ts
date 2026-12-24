@@ -80,7 +80,7 @@ class Game implements BoardHost {
     this.updateHud();
     if (events.includes('won')) this.completeLevel();
     if (events.includes('lost')) {
-      this.showDialog('Опа!', 'Животите свършиха, но нивото те чака.', 'Пробвай пак', () => this.playAgain());
+      this.showDialog('Край на играта', `Животите свършиха на ниво ${this.round.level + 1}.`, 'Отначало', () => this.playAgain());
       if (this.againAsked) this.playAgain();
     }
   }
@@ -131,8 +131,8 @@ class Game implements BoardHost {
     document.body.classList.add('coop');
   }
 
-  private newRound(level: number, loadouts: Loadout[], intro = true): Round {
-    return { level, seed: Math.floor(Math.random() * 2 ** 32), loadouts, intro };
+  private newRound(level: number, loadouts: Loadout[]): Round {
+    return { level, seed: Math.floor(Math.random() * 2 ** 32), loadouts };
   }
 
   private start(round: Round) {
@@ -142,9 +142,7 @@ class Game implements BoardHost {
 
   private begin(round: Round) {
     this.prepare(round);
-    if (round.intro) return this.introduceLevel();
-    el('dialog').hidden = true;
-    this.resume();
+    this.introduceLevel();
   }
 
   private prepare(round: Round) {
@@ -169,10 +167,10 @@ class Game implements BoardHost {
     if (this.againAsked) this.playAgain();
   }
 
-  /** What a player keeps after a level: the skills found in it, but the full lives they entered with. */
+  /** A fallen player joins the next level on their last life, so that a partner's win counts for both. */
   private carried(player: number): Loadout {
-    const { bombs, range, speed, shield, kick, remote } = this.world.players[player];
-    return { bombs, range, speed, shield, kick, remote, lives: this.round.loadouts[player].lives };
+    const { bombs, range, speed, shield, kick, remote, lives } = this.world.players[player];
+    return { bombs, range, speed, shield, kick, remote, lives: Math.max(1, lives) };
   }
 
   private offers(player: number) {
@@ -204,10 +202,8 @@ class Game implements BoardHost {
     if (this.coop && !this.coop.isHost) {
       this.showWaiting('Още малко');
       this.coop.askAgain();
-    } else if (this.world.status === 'won') {
-      this.start(this.newRound(0, this.round.loadouts.map(() => STARTING_LOADOUT)));
     } else {
-      this.start(this.newRound(this.round.level, this.round.loadouts, false));
+      this.start(this.newRound(0, this.round.loadouts.map(() => STARTING_LOADOUT)));
     }
   }
 

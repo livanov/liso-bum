@@ -206,7 +206,7 @@ test('offers shrink to nothing once everything is maxed', () => {
   assert.deepEqual(offerUpgrades(loadout, 8, 1), ['bomb']);
   for (let i = 0; i < 10; i++) applyUpgrade(loadout, 'bomb');
   assert.deepEqual(offerUpgrades(loadout, 8, 1), []);
-  assert.deepEqual([loadout.bombs, loadout.range, loadout.speed, loadout.lives], [6, 6, 5, 5]);
+  assert.deepEqual([loadout.bombs, loadout.range, loadout.speed, loadout.lives], [6, 6, 5, 9]);
 });
 
 test('the core uses no function that two browser engines may round differently', async () => {

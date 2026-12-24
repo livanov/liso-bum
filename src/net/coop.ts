@@ -13,7 +13,7 @@ const MAX_DELAY = 12;
 const SPARE_TICKS = 2;
 const CHECK_EVERY_TICKS = 120;
 
-export interface Round { level: number; seed: number; loadouts: Loadout[]; intro: boolean }
+export interface Round { level: number; seed: number; loadouts: Loadout[] }
 
 type Message =
   | { kind: 'hello'; build: string }
