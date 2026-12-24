@@ -23,7 +23,7 @@ class Game implements BoardHost {
   private seed = 0;
   private loadout: Loadout = STARTING_LOADOUT;
   private onContinue = () => {};
-  private readonly controls = new Controls(el('pad'), el('bomb'), el('detonate'));
+  private readonly controls = new Controls(el('stick-zone'), el('bomb'), el('detonate'));
   private readonly choices = new Choices(el('dialog-choices'));
   private readonly sound = new Sound();
 
