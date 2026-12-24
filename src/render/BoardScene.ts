@@ -1,6 +1,7 @@
 import * as Phaser from 'phaser';
-import { COLS, ROWS, TICK, cellKey } from '../core/world.ts';
-import type { GameEvent, PlayerInput, World } from '../core/world.ts';
+import { COLS, ROWS, TICK, VECTORS, cellAt, cellKey } from '../core/grid.ts';
+import type { Boss } from '../core/boss.ts';
+import type { GameEvent, Player, PlayerInput, World } from '../core/world.ts';
 import { CELL, createTextures } from './textures.ts';
 import type { View } from './view.ts';
 
@@ -14,13 +15,20 @@ export interface BoardHost {
 }
 
 const centre = (cell: number) => (cell + 0.5) * CELL;
-const DEPTH = { floor: 0, item: 1, bomb: 2, flame: 3, actor: 10 };
+const DEPTH = { floor: 0, ground: 0.5, item: 1, warning: 1.5, bomb: 2, flame: 3, actor: 10, badge: 40 };
+const TELEPORT_TINTS = [0x7d5cff, 0xff8a1f];
+const FRENZY_TINT = 0xffa0a0;
+const CURSE_TINT = 0xc9a0ff;
+const CURSE_FADES = 2.5;
+const BADGE_LIFT = 0.8;
+const PIP_GAP = 0.3;
 const HERO_LIFT = CELL * 0.08;
 const MAX_FRAME = 0.1;
 
 export class BoardScene extends Phaser.Scene {
   private readonly host: BoardHost;
   private sprites = new Map<string, Phaser.GameObjects.Image>();
+  private stale = new Set<string>();
   private accumulator = 0;
   private lastFrameAt = 0;
 
@@ -54,28 +62,35 @@ export class BoardScene extends Phaser.Scene {
     while (this.accumulator >= TICK && this.host.running) {
       this.accumulator -= TICK;
       const events = this.host.world.step(this.host.readInputs());
-      if (events.includes('explode')) this.cameras.main.shake(120, 0.004);
+      if (events.includes('explode') || events.includes('bossStrike')) this.cameras.main.shake(120, 0.004);
       if (events.length) this.host.onEvents(events);
     }
   }
 
+  private show(id: string, texture: string, x: number, y: number, depth: number) {
+    this.stale.delete(id);
+    let sprite = this.sprites.get(id);
+    if (!sprite) this.sprites.set(id, sprite = this.add.image(0, 0, texture));
+    if (sprite.texture.key !== texture) sprite.setTexture(texture);
+    const at = this.host.view.toScreen({ x, y });
+    return sprite.setPosition(centre(at.x), centre(at.y)).setDepth(depth === DEPTH.actor ? depth + at.y : depth);
+  }
+
   private draw(time: number) {
     const { world, floorTint, view } = this.host;
-    const stale = new Set(this.sprites.keys());
-    const show = (id: string, texture: string, x: number, y: number, depth: number) => {
-      stale.delete(id);
-      let sprite = this.sprites.get(id);
-      if (!sprite) this.sprites.set(id, sprite = this.add.image(0, 0, texture));
-      if (sprite.texture.key !== texture) sprite.setTexture(texture);
-      const at = view.toScreen({ x, y });
-      return sprite.setPosition(centre(at.x), centre(at.y)).setDepth(depth === DEPTH.actor ? depth + at.y : depth);
-    };
+    this.stale = new Set(this.sprites.keys());
+    const show = this.show.bind(this);
 
     for (let y = 0; y < ROWS; y++) {
       for (let x = 0; x < COLS; x++) {
         const key = cellKey(x, y);
         const tile = world.tileAt(x, y);
         show(`floor${key}`, 'floor', x, y, DEPTH.floor).setTint(floorTint);
+        if (world.ice.has(key)) show(`ice${key}`, 'ice', x, y, DEPTH.ground);
+        if (tile === 'tunnel') {
+          const screenDir = view.mapDir(y % 2 === 1 ? 'right' : 'down');
+          show(`tile${key}`, 'tunnel', x, y, DEPTH.item).setAngle(screenDir === 'right' ? 0 : 90);
+        }
         if (tile === 'wall') show(`tile${key}`, 'wall', x, y, DEPTH.item);
         if (tile === 'crate' || tile === 'burning') {
           show(`tile${key}`, 'crate', x, y, DEPTH.item).setAlpha(tile === 'burning' ? 0.5 : 1);
@@ -85,17 +100,27 @@ export class BoardScene extends Phaser.Scene {
         else if (item) show(`item${key}`, `item-${item}`, x, y, DEPTH.item).setScale(1 + Math.sin(time * 5) * 0.05);
         const flame = world.flames.get(key);
         if (flame) show(`flame${key}`, 'flame', x, y, DEPTH.flame).setAlpha(Math.min(1, flame * 5));
+        const hazard = world.hazards.get(key);
+        if (hazard) show(`hazard${key}`, world.boss?.kind === 'blob' ? 'hazard-blob' : 'hazard-spook', x, y, DEPTH.flame).setAlpha(Math.min(1, hazard * 5));
       }
     }
+    [...world.teleports.keys()].forEach((key, i) => {
+      const { x, y } = cellAt(key);
+      show(`teleport${key}`, 'teleport', x, y, DEPTH.ground).setTint(TELEPORT_TINTS[i >> 1]).setAngle((time * 90) % 360);
+    });
     for (const b of world.bombs) {
       const urgency = b.fuse < 0.7 ? 24 : 9;
-      show(`bomb${b.id}`, 'bomb', b.x, b.y, DEPTH.bomb).setScale(1 + Math.sin(time * urgency) * 0.08);
+      const behind = b.slide ? VECTORS[b.slide] : { x: 0, y: 0 };
+      const x = b.x - behind.x * b.lag;
+      const y = b.y - behind.y * b.lag;
+      show(`bomb${b.id}`, b.remote ? 'bomb-remote' : 'bomb', x, y, DEPTH.bomb).setScale(1 + Math.sin(time * urgency) * 0.08);
     }
     for (const e of world.enemies) {
       const wobble = Math.sin(time * 7 + e.id) * 0.06;
       const sprite = show(`enemy${e.id}`, e.kind, e.x, e.y, DEPTH.actor).setScale(1 + wobble, 1 - wobble);
       if (e.kind === 'ghost') sprite.setAlpha(0.85);
     }
+    if (world.boss) this.drawBoss(world.boss, time);
     for (const p of world.players) {
       if (p.lives === 0 && p.dying <= 0) continue;
       const hero = show(`hero${p.id}`, 'hero', p.x, p.y, DEPTH.actor);
@@ -103,12 +128,53 @@ export class BoardScene extends Phaser.Scene {
       const dying = p.dying > 0;
       hero.setAngle(dying ? p.dying * 720 : p.moving ? Math.sin(time * 16) * 6 : 0);
       hero.setScale(dying ? Math.max(0, p.dying) : 1);
-      hero.setAlpha(!dying && p.shield > 0 && Math.sin(time * 25) > 0 ? 0.4 : 1);
+      hero.setAlpha(!dying && p.grace > 0 && Math.sin(time * 25) > 0 ? 0.4 : 1);
+      hero.setTint(p.curse ? (p.curse.kind === 'frenzy' ? FRENZY_TINT : CURSE_TINT) : 0xffffff);
       hero.setFlipX(view.mapDir(p.facing) === 'left');
+      if (!dying) this.drawBadges(p, time);
     }
-    for (const id of stale) {
+    for (const id of this.stale) {
       this.sprites.get(id)!.destroy();
       this.sprites.delete(id);
+    }
+  }
+
+  private drawBadges(p: Player, time: number) {
+    if (p.shield) {
+      const bubble = this.show(`bubble${p.id}`, 'bubble', p.x, p.y, DEPTH.actor).setScale(1.12 + Math.sin(time * 4) * 0.04);
+      bubble.setDepth(bubble.depth + 0.1).y -= HERO_LIFT;
+    }
+    if (!p.curse) return;
+    const badge = this.show(`curse${p.id}`, `curse-${p.curse.kind}`, p.x, p.y, DEPTH.badge);
+    this.placeAbove(badge, BADGE_LIFT + Math.sin(time * 6) * 0.05);
+    badge.setAlpha(p.curse.left < CURSE_FADES && Math.sin(time * 14) > 0 ? 0.35 : 1);
+  }
+
+  /** Lifts a sprite above what it belongs to, or drops it below when the edge of the board would cut it. */
+  private placeAbove(sprite: Phaser.GameObjects.Image, cells: number) {
+    const top = (this.host.view.trim + 0.3) * CELL;
+    const lifted = sprite.y - cells * CELL;
+    sprite.y = lifted < top ? sprite.y + cells * CELL : lifted;
+  }
+
+  private drawBoss(b: Boss, time: number) {
+    const warning = b.attack === 'blink' ? 'landing' : 'warning';
+    for (const key of b.aim) {
+      const { x, y } = cellAt(key);
+      this.show(`aim${key}`, warning, x, y, DEPTH.warning).setAlpha(0.78 + Math.sin(time * 14) * 0.22);
+    }
+    const shiver = b.mood === 'warn' ? Math.sin(time * 40) * 0.05 : 0;
+    const wobble = Math.sin(time * (b.mood === 'rest' ? 2 : 6)) * 0.05;
+    const sprite = this.show('boss', `boss-${b.kind}`, b.x + shiver, b.y, DEPTH.actor);
+    sprite.setScale(1 + wobble, 1 - wobble).setAlpha(b.grace > 0 && Math.sin(time * 25) > 0 ? 0.4 : 1);
+    sprite.y -= HERO_LIFT * 2;
+    if (b.mood === 'rest' && b.kind === 'bat') {
+      this.show('dizzy', 'dizzy', b.x, b.y, DEPTH.badge).setAngle(Math.sin(time * 5) * 20).y -= CELL * 0.5;
+    }
+    for (let i = 0; i < b.maxHp; i++) {
+      const pip = this.show(`pip${i}`, i < b.hp ? 'pip-full' : 'pip-empty', b.x, b.y, DEPTH.badge);
+      this.placeAbove(pip, 1.15);
+      pip.x += (i - (b.maxHp - 1) / 2) * PIP_GAP * CELL;
     }
   }
 }

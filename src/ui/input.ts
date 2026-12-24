@@ -1,17 +1,21 @@
-import type { Dir, PlayerInput } from '../core/world.ts';
+import type { Dir } from '../core/grid.ts';
+import type { PlayerInput } from '../core/world.ts';
 
 // Physical key codes, so the controls work on a Cyrillic layout too.
 const KEY_DIRS: Record<string, Dir> = {
   ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right',
   KeyW: 'up', KeyS: 'down', KeyA: 'left', KeyD: 'right',
 };
+// Two keys, so that a hand on the arrows and a hand on WASD both reach one.
+const DETONATE_KEYS = new Set(['KeyE', 'KeyX']);
 
 export class Controls {
   private held: Dir[] = [];
   private touchDir: Dir | null = null;
   private bombQueued = false;
+  private detonateQueued = false;
 
-  constructor(pad: HTMLElement, bombButton: HTMLElement) {
+  constructor(pad: HTMLElement, bombButton: HTMLElement, detonateButton: HTMLElement) {
     window.addEventListener('keydown', (e) => {
       const dir = KEY_DIRS[e.code];
       if (dir) {
@@ -20,6 +24,8 @@ export class Controls {
       } else if (e.code === 'Space') {
         e.preventDefault();
         if (!e.repeat) this.bombQueued = true;
+      } else if (DETONATE_KEYS.has(e.code) && !e.repeat) {
+        this.detonateQueued = true;
       }
     });
     window.addEventListener('keyup', (e) => {
@@ -35,11 +41,15 @@ export class Controls {
       pad.addEventListener(type, () => this.setTouchDir(pad, null));
     }
     bombButton.addEventListener('pointerdown', (e) => { e.preventDefault(); this.bombQueued = true; });
+    detonateButton.addEventListener('pointerdown', (e) => { e.preventDefault(); this.detonateQueued = true; });
   }
 
   read(): PlayerInput {
-    const input = { dir: this.touchDir ?? this.held[0] ?? null, bomb: this.bombQueued };
+    const input = {
+      dir: this.touchDir ?? this.held[0] ?? null, bomb: this.bombQueued, detonate: this.detonateQueued,
+    };
     this.bombQueued = false;
+    this.detonateQueued = false;
     return input;
   }
 
@@ -47,6 +57,7 @@ export class Controls {
     this.held = [];
     this.touchDir = null;
     this.bombQueued = false;
+    this.detonateQueued = false;
   }
 
   private steer(pad: HTMLElement, e: PointerEvent) {

@@ -9,19 +9,21 @@
   </head>
   <body>
     <header>
-      <span id="level"></span><span id="lives"></span><span id="bombs"></span><span id="range"></span><span id="enemies"></span>
+      <span id="level"></span><span id="lives"></span><span id="bombs"></span><span id="range"></span><span id="enemies"></span><span id="skills"></span>
       <button id="pause" aria-label="Пауза">⏸</button>
       <button id="mute" aria-label="Звук">🔊</button>
     </header>
     <main id="board"></main>
     <div id="pad" data-dir=""><i class="up">▲</i><i class="left">◀</i><i class="right">▶</i><i class="down">▼</i></div>
     <button id="bomb" aria-label="Бомба">💣</button>
+    <button id="detonate" aria-label="Дистанционно" hidden>📡</button>
     <section id="dialog">
       <div>
         <h1 id="dialog-title"></h1>
         <p id="dialog-text"></p>
+        <div id="dialog-choices" hidden></div>
         <button id="dialog-button"></button>
-        <p class="keys">Движение: стрелки или WASD · Бомба: интервал · Пауза: P</p>
+        <p class="keys">Движение: стрелки или WASD · Бомба: интервал · Дистанционно: E или X · Пауза: P</p>
       </div>
     </section>
     <script type="module" src="/src/main.ts"></script>

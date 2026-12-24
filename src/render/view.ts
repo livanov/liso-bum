@@ -1,5 +1,5 @@
-import { COLS, ROWS } from '../core/world.ts';
-import type { Cell, Dir } from '../core/world.ts';
+import { COLS, ROWS } from '../core/grid.ts';
+import type { Cell, Dir } from '../core/grid.ts';
 
 const TRANSPOSED: Record<Dir, Dir> = { up: 'left', left: 'up', down: 'right', right: 'down' };
 const TOUCH_TRIM = 0.75;

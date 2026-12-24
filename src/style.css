@@ -24,7 +24,7 @@ header button { width: 40px; height: 40px; border-radius: 10px; background: #343
 
 #board { grid-area: board; min-width: 0; min-height: 0; overflow: hidden; }
 
-#pad, #bomb { display: none; place-self: center; border-radius: 50%; background: #343a5a; touch-action: none; }
+#pad, #bomb, #detonate { display: none; place-self: center; border-radius: 50%; background: #343a5a; touch-action: none; }
 #pad { grid-area: pad; width: 170px; height: 170px; position: relative; }
 #pad i { position: absolute; font-style: normal; font-size: 30px; opacity: 0.55; pointer-events: none; }
 #pad .up { top: 6px; left: 50%; translate: -50%; }
@@ -36,22 +36,60 @@ header button { width: 40px; height: 40px; border-radius: 10px; background: #343
 #bomb { grid-area: bomb; width: 120px; height: 120px; font-size: 54px; background: #d9482b; }
 #bomb:active { background: #ff6b1a; scale: 0.94; }
 
+#detonate { width: 76px; height: 76px; font-size: 34px; background: #2f7fd6; }
+#detonate:active { background: #5bb0ff; scale: 0.94; }
+
 #dialog { position: fixed; inset: 0; display: grid; place-items: center; padding: 20px; background: #10132299; }
 #dialog[hidden] { display: none; }
 #dialog > div { max-width: 420px; padding: 26px; border-radius: 20px; background: #fff; color: #20243a; text-align: center; }
 #dialog h1 { font-size: 30px; line-height: 1.2; }
 #dialog p { margin: 10px 0 18px; }
 #dialog button { padding: 12px 34px; border-radius: 14px; background: #f07f2e; color: #fff; font-size: 22px; }
+#dialog [hidden] { display: none; }
+#dialog-choices { display: grid; gap: 10px; }
+#dialog #dialog-choices button {
+  display: grid;
+  grid-template: auto auto / 48px 1fr;
+  align-items: center;
+  padding: 8px 14px 8px 8px;
+  border: 3px solid transparent;
+  background: #eceef6;
+  color: inherit;
+  font-size: 18px;
+  text-align: left;
+}
+#dialog #dialog-choices .selected { border-color: #f07f2e; background: #fff1e4; }
+#dialog-choices i { grid-row: span 2; font-size: 30px; font-style: normal; text-align: center; }
+#dialog-choices small { font-size: 14px; font-weight: 400; color: #5b6078; }
 #dialog .keys { margin: 16px 0 0; font-size: 13px; font-weight: 400; color: #5b6078; }
 
 @media (any-pointer: coarse) {
   #board { aspect-ratio: 9.5 / 11.5; width: 100%; max-height: 100%; }
   #dialog { z-index: 2; }
   #dialog .keys { display: none; }
-  #pad, #bomb { display: block; position: fixed; z-index: 1; bottom: calc(18px + env(safe-area-inset-bottom)); }
+  #pad, #bomb, #detonate:not([hidden]) { display: block; position: fixed; z-index: 1; bottom: calc(18px + env(safe-area-inset-bottom)); }
   #pad { left: calc(12px + env(safe-area-inset-left)); width: 160px; height: 160px; background: #343a5a99; }
   #bomb { right: calc(16px + env(safe-area-inset-right)); width: 110px; height: 110px; background: #d9482b99; }
+  #detonate:not([hidden]) { right: calc(33px + env(safe-area-inset-right)); bottom: calc(140px + env(safe-area-inset-bottom)); background: #2f7fd699; }
   #pad i { opacity: 0.8; }
+}
+
+@media (any-pointer: coarse) and (orientation: portrait) {
+  header { gap: 6px; padding: 6px; }
+  #detonate:not([hidden]) {
+    right: calc(38px + env(safe-area-inset-right));
+    bottom: calc(132px + env(safe-area-inset-bottom));
+    width: 66px;
+    height: 66px;
+  }
+  #skills {
+    position: fixed;
+    z-index: 1;
+    left: calc(50% + 23px);
+    bottom: calc(26px + env(safe-area-inset-bottom));
+    translate: -50%;
+    font-size: 16px;
+  }
 }
 
 @media (any-pointer: coarse) and (orientation: landscape) {
@@ -74,4 +112,11 @@ header button { width: 40px; height: 40px; border-radius: 10px; background: #343
   header button { position: fixed; top: calc(8px + env(safe-area-inset-top)); pointer-events: auto; }
   #mute { right: calc(10px + env(safe-area-inset-right)); }
   #pause { right: calc(58px + env(safe-area-inset-right)); }
+}
+
+@media (orientation: landscape) and (max-height: 480px) {
+  #dialog > div { max-width: 680px; padding: 18px 22px; }
+  #dialog-choices { grid-auto-flow: column; grid-auto-columns: 1fr; }
+  #dialog #dialog-choices button { grid-template: auto auto 1fr / 1fr; padding: 8px; font-size: 16px; text-align: center; }
+  #dialog-choices i { grid-row: auto; }
 }

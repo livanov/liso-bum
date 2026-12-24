@@ -1,12 +1,15 @@
 import * as Phaser from 'phaser';
 import './style.css';
 import { LEVELS } from './core/levels.ts';
-import { STARTING_LOADOUT, World } from './core/world.ts';
-import type { GameEvent, Loadout } from './core/world.ts';
+import { STARTING_LOADOUT, applyUpgrade, offerUpgrades } from './core/upgrades.ts';
+import type { Loadout } from './core/upgrades.ts';
+import { World } from './core/world.ts';
+import type { GameEvent } from './core/world.ts';
 import { BoardScene } from './render/BoardScene.ts';
 import type { BoardHost } from './render/BoardScene.ts';
 import { CELL } from './render/textures.ts';
 import { View } from './render/view.ts';
+import { Choices } from './ui/choices.ts';
 import { Controls } from './ui/input.ts';
 import { Sound } from './ui/sound.ts';
 
@@ -17,9 +20,11 @@ class Game implements BoardHost {
   readonly view = new View();
   world!: World;
   private levelIndex = 0;
+  private seed = 0;
   private loadout: Loadout = STARTING_LOADOUT;
   private onContinue = () => {};
-  private readonly controls = new Controls(el('pad'), el('bomb'));
+  private readonly controls = new Controls(el('pad'), el('bomb'), el('detonate'));
+  private readonly choices = new Choices(el('dialog-choices'));
   private readonly sound = new Sound();
 
   constructor() {
@@ -27,7 +32,7 @@ class Game implements BoardHost {
     this.showDialog('Лисо Бум', 'Помогни на Лисо да излезе от лабиринта!', 'Играй', () => this.introduceLevel());
     el('dialog-button').addEventListener('click', () => this.proceed());
     window.addEventListener('keydown', (e) => {
-      if (e.code === 'Enter' && !this.running) { e.preventDefault(); this.proceed(); }
+      if (e.code === 'Enter' && !e.repeat && !e.defaultPrevented && !this.running && !el('dialog-button').hidden) { e.preventDefault(); this.proceed(); }
       if ((e.code === 'Escape' || e.code === 'KeyP') && this.running) this.pause();
     });
     el('pause').addEventListener('click', () => { if (this.running) this.pause(); });
@@ -43,8 +48,8 @@ class Game implements BoardHost {
   get floorTint() { return LEVELS[this.levelIndex].floorTint; }
 
   readInputs() {
-    const { dir, bomb } = this.controls.read();
-    return [{ dir: dir && this.view.mapDir(dir), bomb }];
+    const input = this.controls.read();
+    return [{ ...input, dir: input.dir && this.view.mapDir(input.dir) }];
   }
 
   onEvents(events: GameEvent[]) {
@@ -62,7 +67,8 @@ class Game implements BoardHost {
   private loadLevel(index: number, loadout: Loadout) {
     this.levelIndex = index;
     this.loadout = loadout;
-    this.world = new World(LEVELS[index], Math.floor(Math.random() * 2 ** 32), [loadout]);
+    this.seed = Math.floor(Math.random() * 2 ** 32);
+    this.world = new World(LEVELS[index], this.seed, [loadout]);
     this.updateHud();
   }
 
@@ -72,15 +78,30 @@ class Game implements BoardHost {
   }
 
   private completeLevel() {
-    const { bombs, range, speed } = this.world.players[0];
     if (this.levelIndex + 1 < LEVELS.length) {
-      this.loadLevel(this.levelIndex + 1, { bombs, range, speed });
-      this.introduceLevel();
+      const { bombs, range, speed, shield, kick, remote } = this.world.players[0];
+      this.chooseUpgrade({ bombs, range, speed, shield, kick, remote, lives: this.loadout.lives });
       return;
     }
     this.showDialog('Победа! 🎉', 'Лисо избяга от лабиринта!', 'Отначало', () => {
       this.loadLevel(0, STARTING_LOADOUT);
       this.introduceLevel();
+    });
+  }
+
+  private chooseUpgrade(loadout: Loadout) {
+    const finished = this.levelIndex + 1;
+    const advance = () => {
+      this.loadLevel(finished, loadout);
+      this.introduceLevel();
+    };
+    const offers = offerUpgrades(loadout, finished, this.seed);
+    if (offers.length === 0) return advance();
+    this.showDialog(`Ниво ${finished} е минато!`, 'Избери си награда:', '', () => {});
+    el('dialog-button').hidden = true;
+    this.choices.show(offers, (kind) => {
+      applyUpgrade(loadout, kind);
+      advance();
     });
   }
 
@@ -103,6 +124,8 @@ class Game implements BoardHost {
     el('dialog-title').textContent = title;
     el('dialog-text').textContent = text;
     el('dialog-button').textContent = button;
+    el('dialog-button').hidden = false;
+    this.choices.hide();
     el('dialog').hidden = false;
   }
 
@@ -112,7 +135,10 @@ class Game implements BoardHost {
     el('lives').textContent = `❤️ ${p.lives}`;
     el('bombs').textContent = `💣 ${p.bombs}`;
     el('range').textContent = `🔥 ${p.range}`;
-    el('enemies').textContent = `👾 ${this.world.enemies.length}`;
+    const { boss, enemies } = this.world;
+    el('enemies').textContent = boss ? `👑 ${boss.hp}` : `👾 ${enemies.length}`;
+    el('skills').textContent = [p.kick && '👢', p.remote && '📡', p.shield && '🛡️'].filter(Boolean).join('');
+    el('detonate').hidden = !p.remote;
   }
 }
 
